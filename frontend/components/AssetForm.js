@@ -10,7 +10,8 @@ const NoHelpTip = ({ children }) => children || null;
 const wide = { gridColumn: '1 / -1' };
 const actions = { display: 'flex', gap: '8px', marginTop: '12px' };
 
-function AssetForm({ coreApi, register, title, values, onChange, onSave, onCancel, saving, error, warning }) {
+// children: more rows of the form, above Save.
+function AssetForm({ coreApi, register, title, values, onChange, onSave, onCancel, saving, error, warning, children }) {
   const { DateInput } = coreApi.ui;
   const HelpTip = coreApi.ui.HelpTip || NoHelpTip;
   // Date boxes holding text that is not a date. Saving then would lose what was there.
@@ -76,6 +77,7 @@ function AssetForm({ coreApi, register, title, values, onChange, onSave, onCance
           </div>
         ))}
       </div>
+      {children}
       {error && <div style={styles.errorText} role="alert">{error}</div>}
       <div style={actions}>
         <button type="submit" style={styles.primaryButton} disabled={saving || hasBadDate}>{saving ? 'Saving...' : 'Save'}</button>

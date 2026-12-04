@@ -8,12 +8,15 @@ const express = require('express');
 const manifest = require('../module.manifest.json');
 const createModulePool = require('./config/database');
 const buildAssetRouter = require('./routes/assetRoutes');
+const buildEquipmentFiles = require('./routes/equipmentFileRoutes');
 
 module.exports = function register(coreApi) {
   // coreApi.pool is core's own database - this module's routes use its own pool.
   const moduleApi = { ...coreApi, pool: createModulePool(coreApi.getModuleConfig()) };
   const router = express.Router();
-  router.use(buildAssetRouter(moduleApi));
+  const equipmentFiles = buildEquipmentFiles(moduleApi);
+  router.use(equipmentFiles.router);
+  router.use(buildAssetRouter(moduleApi, { onDelete: { equipment: equipmentFiles.removeAll } }));
   return {
     router,
     moduleId: manifest.id,

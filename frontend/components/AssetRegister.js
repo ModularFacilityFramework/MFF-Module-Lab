@@ -2,6 +2,9 @@
 // has the page may change it; the server checks the same page.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AssetForm from './AssetForm';
+import CloudPicker from './CloudPicker';
+import FileFields from './FileFields';
+import { displayName, downloadFile, filesUrl, refusal, uploadFile } from './attachments';
 import { REGISTERS, formValues, statusLabel } from './registers';
 import * as styles from './styles';
 
@@ -16,6 +19,9 @@ const isDraft = (saved) => saved === null || !!(saved && saved.values && saved.s
 // Only a web address becomes a link.
 const isWebAddress = (text) => /^https?:\/\//i.test(text);
 
+// Older core has no way to hold off its reload after an update.
+const noHold = () => {};
+
 function AssetRegister({ coreApi, kind }) {
   const register = REGISTERS[kind];
   const { api, usePageState, useSortedRows, dates } = coreApi;
@@ -26,10 +32,20 @@ function AssetRegister({ coreApi, kind }) {
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cloudError, setCloudError] = useState('');
   // The open form: null, or { id (null when adding), base (the item's
-  // updated_at when editing started), start (values then), values }.
+  // updated_at when editing started), start (values then), values,
+  // remove: { slot: true } files to take off on save, browse: slot of the open
+  // cloud browser }.
   const [draft, setDraft, closeDraft] = usePageState(`lab.${kind}.draft`, null, isDraft);
+  // Files chosen but not sent yet: { slot: File }. A reload would lose them.
+  const [chosen, setChosen] = useState({});
+  const useHold = coreApi.useHoldReload || noHold;
+  useHold(Object.keys(chosen).length > 0, 'A chosen file has not been sent yet. Save or cancel the form.');
   const mounted = useRef(true);
+  // An item just added, which the list on screen may not have yet.
+  const added = useRef(null);
+  const files = register.files || [];
 
   const load = useCallback(async () => {
     try {
@@ -50,7 +66,7 @@ function AssetRegister({ coreApi, kind }) {
 
   // A kept form for an item that has since been deleted is dropped.
   const editing = draft && draft.id !== null && items ? items.find(item => item.id === draft.id) : null;
-  const orphaned = !!(draft && draft.id !== null && items && !editing);
+  const orphaned = !!(draft && draft.id !== null && items && !editing && draft.id !== added.current);
   useEffect(() => {
     if (orphaned) closeDraft();
   }, [orphaned, closeDraft]);
@@ -62,15 +78,29 @@ function AssetRegister({ coreApi, kind }) {
       type: SORT_TYPES[field.type] || 'text'
     };
   }
+  for (const file of files) {
+    columns[file.column] = { value: item => displayName(item[file.column]), type: 'text' };
+  }
   const sorted = useSortedRows(items || [], columns, { rememberAs: `lab.${kind}.table` });
 
-  const changed = !!draft && JSON.stringify(draft.values) !== JSON.stringify(draft.start);
+  const removed = (draft && draft.remove) || {};
+  const changed = !!draft && (
+    JSON.stringify(draft.values) !== JSON.stringify(draft.start) ||
+    Object.keys(chosen).length > 0 ||
+    Object.values(removed).some(Boolean)
+  );
   const mayDiscard = () => !changed || window.confirm('Discard your unsaved changes in the open form?');
+
+  function resetForm() {
+    setFormError('');
+    setCloudError('');
+    setChosen({});
+  }
 
   function openForm(item) {
     if (!mayDiscard()) return;
     const values = formValues(register.fields, item);
-    setFormError('');
+    resetForm();
     setDraft({ id: item ? item.id : null, base: item ? item.updated_at : null, start: values, values });
   }
 
@@ -78,29 +108,88 @@ function AssetRegister({ coreApi, kind }) {
     if (!mayDiscard()) return;
     // A barcode belongs to one item, so a copy starts without it.
     const values = { ...formValues(register.fields, item), name: `${item.name} (Copy)`.slice(0, 255), barcode: '' };
-    setFormError('');
+    resetForm();
     setDraft({ id: null, base: null, start: formValues(register.fields, null), values });
   }
 
   function cancel() {
     if (!mayDiscard()) return;
-    setFormError('');
+    resetForm();
     closeDraft();
   }
 
+  // The details first, then the files, which need the item to exist.
   async function save() {
     setBusy(true);
     setFormError('');
+    let id = draft.id;
+    let saved = false;
+    let slotName = '';
     try {
-      if (draft.id === null) await api.post(`/lab/${kind}`, draft.values);
-      else await api.put(`/lab/${kind}/${draft.id}`, draft.values);
+      if (id === null) {
+        id = (await api.post(`/lab/${kind}`, draft.values)).data.id;
+        added.current = id;
+        // The form now edits the new item, so saving again does not add it twice.
+        setDraft(open => (open ? { ...open, id, base: null, start: open.values } : open));
+      } else {
+        await api.put(`/lab/${kind}/${id}`, draft.values);
+      }
+      saved = true;
+      for (const { slot, label } of files) {
+        slotName = label;
+        if (chosen[slot]) {
+          await uploadFile(api, id, slot, chosen[slot]);
+          setChosen(({ [slot]: sent, ...rest }) => rest);
+        } else if (removed[slot]) {
+          await api.delete(filesUrl(id, slot));
+        }
+      }
+      resetForm();
       closeDraft();
       await load();
     } catch (err) {
-      if (mounted.current) setFormError(message(err, 'It could not be saved.'));
+      const why = message(err, 'It could not be saved.');
+      if (saved) await load();
+      if (mounted.current) setFormError(saved ? `The details were saved, but the ${slotName} file was not changed: ${why}` : why);
     } finally {
       if (mounted.current) setBusy(false);
     }
+  }
+
+  function chooseFile(slot, file) {
+    setFormError(file ? refusal(file) : '');
+    setChosen(({ [slot]: previous, ...rest }) => (file && !refusal(file) ? { ...rest, [slot]: file } : rest));
+  }
+
+  const markRemoval = (slot, mark) =>
+    setDraft(open => (open ? { ...open, remove: { ...open.remove, [slot]: mark } } : open));
+
+  function browse(slot) {
+    setCloudError('');
+    setDraft(open => (open ? { ...open, browse: slot } : open));
+  }
+
+  async function attachFromCloud(path) {
+    const { id, browse: slot } = draft;
+    setBusy(true);
+    setCloudError('');
+    try {
+      await api.post(`${filesUrl(id, slot)}/from-cloud`, { path });
+      // It replaces whatever was waiting for this slot.
+      setChosen(({ [slot]: previous, ...rest }) => rest);
+      setDraft(open => (open ? { ...open, browse: null, remove: { ...open.remove, [slot]: false } } : open));
+      await load();
+    } catch (err) {
+      if (mounted.current) setCloudError(message(err, 'The file could not be attached.'));
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function download(item, slot, stored) {
+    setError('');
+    const why = await downloadFile(api, item.id, slot, stored);
+    if (why && mounted.current) setError(why);
   }
 
   async function act(work) {
@@ -130,7 +219,8 @@ function AssetRegister({ coreApi, kind }) {
   }
 
   function remove(item) {
-    if (!window.confirm(`Delete "${item.name}"? This cannot be undone.`)) return;
+    const attached = files.some(file => item[file.column]) ? ' Its attached files are deleted too.' : '';
+    if (!window.confirm(`Delete "${item.name}"? This cannot be undone.${attached}`)) return;
     act(async () => {
       await api.delete(`/lab/${kind}/${item.id}`);
       if (draft && draft.id === item.id) closeDraft();
@@ -176,6 +266,34 @@ function AssetRegister({ coreApi, kind }) {
           saving={busy}
           error={formError}
           warning={staleForm ? 'This item has been changed since you started editing it. Saving replaces those changes with what is in this form.' : ''}
+        >
+          {files.length > 0 && (
+            <FileFields
+              coreApi={coreApi}
+              page={register.page}
+              slots={files}
+              item={draft.id === null ? null : editing}
+              chosen={chosen}
+              removed={removed}
+              onChoose={chooseFile}
+              onRemove={slot => markRemoval(slot, true)}
+              onKeep={slot => markRemoval(slot, false)}
+              onDownload={download}
+              onBrowse={browse}
+              busy={busy}
+            />
+          )}
+        </AssetForm>
+      )}
+
+      {editing && draft.browse && (
+        <CloudPicker
+          coreApi={coreApi}
+          title={`Browse cloud files (${files.find(file => file.slot === draft.browse).label})`}
+          onSelect={attachFromCloud}
+          onClose={() => browse(null)}
+          busy={busy}
+          error={cloudError}
         />
       )}
 
@@ -191,6 +309,9 @@ function AssetRegister({ coreApi, kind }) {
                     {field.column || field.label}
                   </SortHeader>
                 ))}
+                {files.map(file => (
+                  <SortHeader key={file.slot} table={sorted} column={file.column} style={styles.headCell}>{file.label}</SortHeader>
+                ))}
                 <th style={styles.headCell}>Actions</th>
               </tr>
             </thead>
@@ -198,6 +319,20 @@ function AssetRegister({ coreApi, kind }) {
               {sorted.rows.map(item => (
                 <tr key={item.id}>
                   {listed.map(field => <td key={field.key} style={styles.cell}>{shown(field, item)}</td>)}
+                  {files.map(file => (
+                    <td key={file.slot} style={styles.cell}>
+                      {item[file.column] && (
+                        <button
+                          type="button"
+                          style={styles.secondaryButton}
+                          title={displayName(item[file.column])}
+                          onClick={() => download(item, file.slot, item[file.column])}
+                        >
+                          Download
+                        </button>
+                      )}
+                    </td>
+                  ))}
                   <td style={styles.cell}>
                     <div style={styles.rowButtons}>
                       <button type="button" style={styles.secondaryButton} onClick={() => openForm(item)}>Edit</button>

@@ -40,6 +40,11 @@ export const REGISTERS = {
     addLabel: 'Add equipment',
     noun: 'equipment',
     empty: 'No equipment yet.',
+    // Attached files: columns after the fields in the table, rows in the form.
+    files: [
+      { slot: 'manual', column: 'manual_file_path', label: 'Manual' },
+      { slot: 'sop', column: 'sop_file_path', label: 'SOP' }
+    ],
     fields: [
       name('Equipment name'),
       { key: 'serial_number', label: 'Serial number', max: 255 },
