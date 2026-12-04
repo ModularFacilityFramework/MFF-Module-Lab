@@ -1,7 +1,7 @@
 {
   "id": "lab",
   "label": "Lab",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "tablePrefix": "lab_",
   "mountPath": "/lab",
   "backendEntry": "backend/index.js",
