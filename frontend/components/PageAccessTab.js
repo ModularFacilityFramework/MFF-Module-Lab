@@ -12,9 +12,15 @@ const hintStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'var
 const saveButtonStyle = { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: 'var(--brand)', marginTop: '8px' };
 const savedChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 10px', borderRadius: '3px', fontSize: '11px', color: 'var(--on-chrome)', backgroundColor: 'var(--status-ok)' };
 
+// Core older than v0.1.303 has no help components.
+const NoHelpTip = ({ children }) => children || null;
+// Field tips come from "## page-access" in docs/help/lab/tips.md.
+const tip = { module: 'lab', tab: 'page-access', anchor: 'choose' };
+
 function PageAccessTab({ coreApi }) {
   const { api, useSortedRows } = coreApi;
   const { SortHeader } = coreApi.ui;
+  const HelpTip = coreApi.ui.HelpTip || NoHelpTip;
   // The server decides who may save (null while asking).
   const [canSave, setCanSave] = useState(null);
   const [pages, setPages] = useState([]);
@@ -70,13 +76,19 @@ function PageAccessTab({ coreApi }) {
 
   return (
     <div>
-      {!canSave && <p style={hintStyle}>Read-only - you cannot change page access.</p>}
+      {!canSave && <p style={hintStyle}>Read-only - you cannot change page access. <HelpTip {...tip} tipKey="read_only" /></p>}
       <div style={wrapperStyle}>
         <table style={tableStyle}>
           <thead style={theadStyle}>
             <tr>
-              <SortHeader table={table} column="page" label="Page" style={thStyle}>Page</SortHeader>
-              {roles.map(role => <SortHeader key={role} table={table} column={`role:${role}`} label={role} style={thStyle}>{role}</SortHeader>)}
+              <SortHeader table={table} column="page" label="Page" style={thStyle}>
+                <HelpTip {...tip} tipKey="page">Page</HelpTip>
+              </SortHeader>
+              {roles.map(role => (
+                <SortHeader key={role} table={table} column={`role:${role}`} label={role} style={thStyle}>
+                  <HelpTip {...tip} tipKey="role">{role}</HelpTip>
+                </SortHeader>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -95,7 +107,8 @@ function PageAccessTab({ coreApi }) {
       </div>
       {canSave && (
         <div>
-          <button style={saveButtonStyle} onClick={handleSave} disabled={saving}>{saving ? 'Saving...' : 'Save'}</button>
+          <button style={saveButtonStyle} onClick={handleSave} disabled={saving}>{saving ? 'Saving...' : 'Save'}</button>{' '}
+          <HelpTip {...tip} tipKey="save" />
           {saved && <span style={savedChipStyle}>Saved</span>}
         </div>
       )}

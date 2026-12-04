@@ -19,9 +19,14 @@ import PageAccessTab from './PageAccessTab';
 // 'page-access' is deliberately not in here - it's staff-only by the same
 // canManageUsers check that gates editing it in PageAccessTab.js, not
 // something the access list itself can grant/revoke.
+// `help` is the page (and section) of docs/help/lab/ that the tab's "?" opens.
 const TABS = [
-  { key: 'overview', label: 'Overview', component: OverviewTab }
+  { key: 'overview', label: 'Overview', component: OverviewTab, help: { page: 'lab', anchor: 'overview' } }
 ];
+const PAGE_ACCESS_TAB = { key: 'page-access', label: 'Page Access', component: PageAccessTab, help: { page: 'page-access' } };
+
+// Core older than v0.1.303 has no help components.
+const NoHelpIcon = () => null;
 
 // Colours and sizes come from core's theme variables (docs/MFF-Core_module-ui-guide.md,
 // "Theme and layout" and "Tab"); core already pads the page by 8 px, so the content
@@ -50,7 +55,9 @@ const contentPanelStyle = {
   color: 'var(--ink)'
 };
 
-const loadingStyle = { textAlign: 'center', padding: '20px' };
+const helpIconStyle = { marginLeft: 'auto', marginRight: '8px', alignSelf: 'center' };
+
+const loadingStyle ={ textAlign: 'center', padding: '20px' };
 
 function Dashboard({ coreApi }) {
   const { api, useAuth, useRoles } = coreApi;
@@ -74,11 +81,12 @@ function Dashboard({ coreApi }) {
   const visibleTabs = TABS.filter(
     tab => canManageUsers || (access[tab.key] || []).some(role => userRoles.includes(role))
   );
-  if (canManageUsers) visibleTabs.push({ key: 'page-access', label: 'Page Access', component: PageAccessTab });
+  if (canManageUsers) visibleTabs.push(PAGE_ACCESS_TAB);
 
   const currentTab = visibleTabs.find(t => t.key === activeTab) || visibleTabs[0];
   if (!currentTab) return <div style={loadingStyle}>You don't have access to any tab in this module.</div>;
   const ActiveComponent = currentTab.component;
+  const HelpIcon = (coreApi.ui && coreApi.ui.HelpIcon) || NoHelpIcon;
 
   return (
     <div>
@@ -92,6 +100,9 @@ function Dashboard({ coreApi }) {
             {tab.label}
           </div>
         ))}
+        <span style={helpIconStyle}>
+          <HelpIcon module="lab" page={currentTab.help.page} anchor={currentTab.help.anchor} label={currentTab.label} />
+        </span>
       </div>
       <div style={contentPanelStyle}>
         <ActiveComponent coreApi={coreApi} />
