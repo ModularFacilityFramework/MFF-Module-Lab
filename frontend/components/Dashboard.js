@@ -12,10 +12,11 @@ import React from 'react';
 import TabBar from './TabBar';
 import ComingLater from './ComingLater';
 import ToolsTab from './ToolsTab';
+import EquipmentTab from './EquipmentTab';
 
 // `help` is the page of docs/help/lab/ that the tab's "?" opens.
 const TABS = [
-  { key: 'equipment', label: 'Equipment', component: ComingLater, help: { page: 'equipment' } },
+  { key: 'equipment', label: 'Equipment', component: EquipmentTab, help: { page: 'equipment' } },
   { key: 'tools', label: 'Tools', component: ToolsTab, help: { page: 'tools' } },
   { key: 'chemicals', label: 'Chemicals', component: ComingLater, help: { page: 'chemicals' } },
   { key: 'consumables', label: 'Consumables', component: ComingLater, help: { page: 'consumables' } },
