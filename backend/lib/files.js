@@ -160,11 +160,16 @@ async function cloudList(config, relative) {
 
 // The contents and name of a cloud file that may be attached.
 async function cloudRead(config, relative) {
-  const { real, parts } = await cloudResolve(config, relative);
+  const { base, real, parts } = await cloudResolve(config, relative);
   const name = parts[parts.length - 1];
   if (!name || !allowedName(name) || !allowedName(real)) throw wrongType();
   const { handle, size } = await openRegular(real, () => fail(404, 'That file no longer exists.'));
   try {
+    // Where the opened file really is, in case a folder on the way was swapped
+    // for a link after the path was checked (Linux).
+    if (process.platform === 'linux' && !isInside(base, await fs.promises.readlink(`/proc/self/fd/${handle.fd}`))) {
+      throw fail(403, 'That path is outside the cloud files folder.');
+    }
     if (size > MAX_BYTES) throw tooLarge();
     return { name, data: await handle.readFile() };
   } finally {

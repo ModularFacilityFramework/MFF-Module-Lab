@@ -2,7 +2,7 @@
   "name": "mff-module-lab",
   "version": "0.1.0",
   "private": true,
-  "description": "Reusable starting point for an MFF-core feature module - clone/copy this per new module, then rename.",
+  "description": "Lab module for MFF-core: equipment, tools and chemicals.",
   "engines": {
     "node": ">=20.0.0"
   },
@@ -10,8 +10,8 @@
     "lint": "eslint backend frontend --ext .js"
   },
   "dependencies": {
-    "express": "^5.1.0",
-    "mariadb": "^3.4.2"
+    "express": "^5.2.1",
+    "mariadb": "^3.5.5"
   },
   "devDependencies": {
     "axios": "^1.12.2",
@@ -36,5 +36,8 @@
     "react-router-dom": {
       "optional": true
     }
+  },
+  "overrides": {
+    "qs": "^6.16.0"
   }
 }

@@ -98,6 +98,8 @@ function once(url, { signal, maxBytes }) {
     };
     const request = https.get(url, {
       signal,
+      // A fresh connection each time, so the address check below always applies.
+      agent: false,
       lookup: publicLookup,
       headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/json', 'Accept-Language': 'en-GB,en', 'Accept-Encoding': 'identity' }
     }, (response) => {
@@ -106,7 +108,8 @@ function once(url, { signal, maxBytes }) {
         response.destroy();
         return resolve({ status, location: response.headers.location });
       }
-      const decoder = DECODERS[response.headers['content-encoding']];
+      const encoding = response.headers['content-encoding'];
+      const decoder = Object.prototype.hasOwnProperty.call(DECODERS, encoding) ? DECODERS[encoding] : null;
       const stream = decoder ? response.pipe(decoder()) : response;
       const chunks = [];
       let size = 0;
