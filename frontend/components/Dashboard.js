@@ -3,13 +3,15 @@
 // the page, so this starts directly with its own tab bar, with no page heading
 // of its own (the tab already names the page).
 //
-// A new tab goes in TABS here and in KNOWN_PAGES in
-// backend/routes/pageAccessRoutes.js, with its help page in docs/help/lab/.
-import React, { useEffect, useState } from 'react';
+// Each tab is a page in module.manifest.json's "pages", with the same key: an
+// admin grants it at Setup > Preferences > Access (developers and
+// administrators always have it). The server enforces the same keys with
+// coreApi.requirePage on its routes. A new tab goes in TABS here, in the
+// manifest, and gets its help page in docs/help/lab/.
+import React from 'react';
 import TabBar from './TabBar';
 import ComingLater from './ComingLater';
 import ToolsTab from './ToolsTab';
-import PageAccessTab from './PageAccessTab';
 
 // `help` is the page of docs/help/lab/ that the tab's "?" opens.
 const TABS = [
@@ -20,38 +22,19 @@ const TABS = [
   { key: 'it', label: 'IT', component: ComingLater, help: { page: 'it' } },
   { key: 'resources', label: 'Resources', component: ComingLater, help: { page: 'resources' } }
 ];
-
-// Not in TABS: it is shown by canManageUsers, never granted by the access list itself.
-const PAGE_ACCESS_TAB = { key: 'page-access', label: 'Page Access', component: PageAccessTab, help: { page: 'page-access' } };
-
-const ALL_KEYS = [...TABS, PAGE_ACCESS_TAB].map(tab => tab.key);
+const ALL_KEYS = TABS.map(tab => tab.key);
 
 const loadingStyle = { textAlign: 'center', padding: '20px' };
 
 function Dashboard({ coreApi }) {
-  const { api, useAuth, useRoles, usePageState } = coreApi;
-  const { userData } = useAuth();
-  const { canManageUsers, roles: userRoles } = useRoles(userData);
-
-  // PageAccessTab.js writes this config - staff always see every tab, everyone
-  // else only sees a tab once one of their roles has been granted it there.
-  const [access, setAccess] = useState(null);
+  const { useModuleAccess, usePageState } = coreApi;
+  const { loading, pages } = useModuleAccess('lab');
   // Kept per user, so it survives leaving the page and reloading.
   const [activeTab, setActiveTab] = usePageState('lab.main.tab', ALL_KEYS[0], ALL_KEYS);
 
-  useEffect(() => {
-    api.get('/lab/page-access')
-      .then(res => setAccess(res.data.access))
-      .catch(() => setAccess({}));
-  }, [api]);
+  if (loading) return <div style={loadingStyle}>Loading...</div>;
 
-  if (access === null) return <div style={loadingStyle}>Loading...</div>;
-
-  const visibleTabs = TABS.filter(
-    tab => canManageUsers || (access[tab.key] || []).some(role => userRoles.includes(role))
-  );
-  if (canManageUsers) visibleTabs.push(PAGE_ACCESS_TAB);
-
+  const visibleTabs = TABS.filter(tab => (pages || []).includes(tab.key));
   const currentTab = visibleTabs.find(t => t.key === activeTab) || visibleTabs[0];
   if (!currentTab) return <div style={loadingStyle}>You don&apos;t have access to any tab in this module.</div>;
   const ActiveComponent = currentTab.component;

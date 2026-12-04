@@ -1,9 +1,35 @@
 {
   "id": "lab",
   "label": "Lab",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "tablePrefix": "lab_",
   "mountPath": "/lab",
   "backendEntry": "backend/index.js",
-  "frontendEntry": "frontend/index.js"
+  "frontendEntry": "frontend/index.js",
+  "pages": [
+    {
+      "key": "equipment",
+      "label": "Equipment"
+    },
+    {
+      "key": "tools",
+      "label": "Tools"
+    },
+    {
+      "key": "chemicals",
+      "label": "Chemicals"
+    },
+    {
+      "key": "consumables",
+      "label": "Consumables"
+    },
+    {
+      "key": "it",
+      "label": "IT"
+    },
+    {
+      "key": "resources",
+      "label": "Resources"
+    }
+  ]
 }
