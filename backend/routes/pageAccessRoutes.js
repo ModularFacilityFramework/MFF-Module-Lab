@@ -6,7 +6,12 @@
 const express = require('express');
 
 const KNOWN_PAGES = [
-  { key: 'overview', label: 'Overview' }
+  { key: 'equipment', label: 'Equipment' },
+  { key: 'tools', label: 'Tools' },
+  { key: 'chemicals', label: 'Chemicals' },
+  { key: 'consumables', label: 'Consumables' },
+  { key: 'it', label: 'IT' },
+  { key: 'resources', label: 'Resources' }
 ];
 
 module.exports = function buildRouter(coreApi) {
