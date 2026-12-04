@@ -22,7 +22,12 @@ function tableFields(html, out) {
     if (!label || !value || label.length > 60) continue;
     const set = (key, v = value) => { if (!out[key]) out[key] = v; };
     if (/\bcas\b/.test(label)) { if (findCas(value)) set('cas', findCas(value)); }
-    else if (/molecular formula|empirical formula|^mf$|^formula/.test(label)) set('molecular_formula');
+    else if (/molecular formula|empirical formula|^mf$|^formula/.test(label)) {
+      // Some shops write "C__3H__4N__2 = 68.08": the underscores mark subscripts.
+      const [formula, weight] = value.replace(/_+/g, '').split('=').map(part => part.trim());
+      if (formula) set('molecular_formula', formula);
+      if (/^\d+(\.\d+)?$/.test(weight || '')) set('molecular_weight', weight);
+    }
     else if (/molecular weight|formula weight|^mw$|^fw$|molar mass/.test(label)) {
       const number = /\d+(\.\d+)?/.exec(value.replace(/,/g, ''));
       if (number) set('molecular_weight', number[0]);
