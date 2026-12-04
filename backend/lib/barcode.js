@@ -35,7 +35,8 @@ function gs1(text) {
       at += 2 + fixed;
       continue;
     }
-    const code = VARIABLE.find(ai => text.startsWith(ai, at));
+    const rest = text.slice(at);
+    const code = VARIABLE.find(ai => rest.startsWith(ai));
     if (!code) break;
     const end = text.indexOf(GS, at);
     found[code] = text.slice(at + code.length, end < 0 ? text.length : end);

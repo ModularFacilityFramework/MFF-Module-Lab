@@ -99,7 +99,7 @@ function readPage(html, catalogNumber = '') {
     if (labelled && isCas(labelled[1])) out.cas = labelled[1];
   }
   if (!out.purity) {
-    const purity = /Purity\s*[:\-]?\s*([≥>~]?\s?\d{1,3}(?:\.\d+)?\s?%)/i.exec(everything);
+    const purity = /Purity\s*[:-]?\s*([≥>~]?\s?\d{1,3}(?:\.\d+)?\s?%)/i.exec(everything);
     if (purity) out.purity = purity[1];
   }
   const description = summary.filter(Boolean).sort((a, b) => b.length - a.length)[0];
@@ -189,7 +189,9 @@ function resultAddress(href) {
 function searchResults(html) {
   const results = [];
   const seen = new Set();
-  const blocks = html.split(/(?=<a[^>]{0,300}class="result__a")/i).slice(1);
+  // Each piece starts at a result's link; whatever came before has no such start.
+  const blocks = html.split(/(?=<a[^>]{0,300}class="result__a")/i)
+    .filter(block => /^<a[^>]{0,300}class="result__a"/i.test(block));
   for (const block of blocks) {
     const link = /^<a([^>]{0,2000})>([\s\S]{0,600}?)<\/a>/i.exec(block);
     const href = link && /href="([^"]+)"/i.exec(link[1]);
