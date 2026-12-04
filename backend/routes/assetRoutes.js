@@ -1,0 +1,132 @@
+// The asset registers: equipment, X-ray PUCKs, CryoEM PUCKs, PUCK shelves and dry
+// shippers. Each item is a row in lab_assets plus a row in its own typed table.
+// An item's id in these routes is its lab_assets id. Every route needs the Lab
+// page the register is on (Setup > Preferences > Access).
+const express = require('express');
+const { clean } = require('../lib/fields');
+const { withConnection, withTransaction, insert, update, handle, fail, parseId } = require('../lib/db');
+
+const STATUSES = ['available', 'in_use', 'maintenance', 'retired', 'broken'];
+
+const ASSET_SPEC = {
+  name: { type: 'text', max: 255, required: true, label: 'Name' },
+  barcode: { type: 'text', max: 100, label: 'Barcode' },
+  cost_gbp: { type: 'decimal', label: 'Cost' },
+  manufacturer: { type: 'text', max: 255, label: 'Manufacturer' },
+  distributor: { type: 'text', max: 255, label: 'Distributor' },
+  website: { type: 'text', max: 500, label: 'Website' },
+  purchase_date: { type: 'date', label: 'Purchase date' },
+  status: { type: 'choice', choices: STATUSES, label: 'Status' },
+  notes: { type: 'text', max: 16000, label: 'Notes' }
+};
+
+const CAPACITY = { capacity: { type: 'int', label: 'Capacity' } };
+
+// extraColumns are read with the list but set by other routes.
+const KINDS = {
+  equipment: {
+    assetType: 'equipment',
+    table: 'lab_equipment',
+    page: 'equipment',
+    asset: { ...ASSET_SPEC, life_years: { type: 'int', limit: 1000, label: 'Life (years)' } },
+    child: { serial_number: { type: 'text', max: 255, label: 'Serial number' } },
+    extraColumns: ['manual_file_path', 'sop_file_path']
+  },
+  'xray-pucks': { assetType: 'xray_puck', table: 'lab_xray_pucks', page: 'tools', asset: ASSET_SPEC, child: CAPACITY },
+  'cryoem-pucks': { assetType: 'cryoem_puck', table: 'lab_cryoem_pucks', page: 'tools', asset: ASSET_SPEC, child: CAPACITY },
+  'puck-shelves': { assetType: 'puck_shelf', table: 'lab_puck_shelves', page: 'tools', asset: ASSET_SPEC, child: CAPACITY },
+  'dry-shippers': {
+    assetType: 'dry_shipper',
+    table: 'lab_dry_shippers',
+    page: 'tools',
+    asset: ASSET_SPEC,
+    child: {
+      lifetime: { type: 'int', label: 'Lifetime' },
+      volume: { type: 'decimal', label: 'Volume' },
+      weight: { type: 'decimal', label: 'Weight' },
+      holding_time: { type: 'int', label: 'Holding time' },
+      retirement_date: { type: 'date', label: 'Retirement date' }
+    }
+  }
+};
+
+const DUPLICATE_BARCODE = 'That barcode is already used by another item.';
+
+// onDelete: { <kind>: async (row) => void }, run after an item has been deleted.
+function buildRouter(coreApi, { onDelete = {} } = {}) {
+  const router = express.Router();
+  const { pool } = coreApi;
+
+  for (const [kind, def] of Object.entries(KINDS)) {
+    const guard = [coreApi.authenticateToken, coreApi.requirePage(def.page)];
+    const columns = [
+      ...['id', ...Object.keys(def.asset), 'created_at', 'updated_at'].map((column) => `a.${column}`),
+      ...[...Object.keys(def.child), ...(def.extraColumns || [])].map((column) => `c.${column}`)
+    ];
+
+    // The typed row of an item of this kind, or a 404.
+    async function findChild(conn, id) {
+      const rows = await conn.query(
+        `SELECT c.* FROM lab_assets a JOIN ${def.table} c ON c.asset_id = a.id WHERE a.id = ? AND a.asset_type = ? FOR UPDATE`,
+        [id, def.assetType]
+      );
+      if (rows.length === 0) throw fail(404, 'That item no longer exists.');
+      return rows[0];
+    }
+
+    function read(body, partial) {
+      const asset = clean(def.asset, body, { partial });
+      if (asset.error) throw fail(400, asset.error);
+      const child = clean(def.child, body, { partial });
+      if (child.error) throw fail(400, child.error);
+      return { asset: asset.values, child: child.values };
+    }
+
+    router.get(`/${kind}`, guard, handle(async (req, res) => {
+      const rows = await withConnection(pool, (conn) => conn.query(
+        `SELECT ${columns.join(', ')} FROM lab_assets a JOIN ${def.table} c ON c.asset_id = a.id WHERE a.asset_type = ? ORDER BY a.name, a.id`,
+        [def.assetType]
+      ));
+      res.json(Array.from(rows));
+    }));
+
+    router.post(`/${kind}`, guard, handle(async (req, res) => {
+      const { asset, child } = read(req.body, false);
+      const id = await withTransaction(pool, async (conn) => {
+        const assetId = await insert(conn, 'lab_assets', { asset_type: def.assetType, ...asset });
+        await insert(conn, def.table, { asset_id: assetId, ...child });
+        return assetId;
+      });
+      res.status(201).json({ id });
+    }, DUPLICATE_BARCODE));
+
+    // Only what is sent is changed, so a status change touches nothing else.
+    router.put(`/${kind}/:id`, guard, handle(async (req, res) => {
+      const id = parseId(req.params.id);
+      const { asset, child } = read(req.body, true);
+      await withTransaction(pool, async (conn) => {
+        await findChild(conn, id);
+        await update(conn, 'lab_assets', asset, 'id', id);
+        await update(conn, def.table, child, 'asset_id', id);
+      });
+      res.json({ id });
+    }, DUPLICATE_BARCODE));
+
+    router.delete(`/${kind}/:id`, guard, handle(async (req, res) => {
+      const id = parseId(req.params.id);
+      const row = await withTransaction(pool, async (conn) => {
+        const found = await findChild(conn, id);
+        // The typed row goes with it (ON DELETE CASCADE).
+        await conn.query('DELETE FROM lab_assets WHERE id = ?', [id]);
+        return found;
+      });
+      if (onDelete[kind]) await onDelete[kind](row);
+      res.json({ id });
+    }));
+  }
+
+  return router;
+}
+
+module.exports = buildRouter;
+module.exports.KINDS = KINDS;

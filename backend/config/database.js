@@ -13,6 +13,9 @@ module.exports = function createModulePool(config) {
     database: config.DB_NAME,
     connectionLimit: Number(config.DB_CONNECTION_LIMIT) || 5,
     bigIntAsNumber: true,
-    insertIdAsNumber: true
+    insertIdAsNumber: true,
+    // DATE and DATETIME come out as the text stored, so a day never moves with
+    // the time zone on its way to the screen.
+    dateStrings: true
   });
 };
