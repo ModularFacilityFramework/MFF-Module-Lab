@@ -16,3 +16,137 @@ CREATE TABLE IF NOT EXISTS lab_page_access (
   role VARCHAR(50) NOT NULL,
   PRIMARY KEY (page_key, role)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Inventory, ported from the previous app. Columns, types and id values follow
+-- the old tables (name prefixed "lab_") so that the old rows import as they are.
+-- Suppliers and tags are core's, not Lab's.
+
+-- One row per physical item; the typed table below it holds what only that kind has.
+CREATE TABLE IF NOT EXISTS lab_assets (
+  id INT(11) NOT NULL AUTO_INCREMENT,
+  asset_type ENUM('xray_puck','cryoem_puck','dry_shipper','puck_shelf','equipment','resource','it') NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  barcode VARCHAR(100) DEFAULT NULL,
+  cost_gbp DECIMAL(10,2) DEFAULT NULL,
+  manufacturer VARCHAR(255) DEFAULT NULL,
+  distributor VARCHAR(255) DEFAULT NULL,
+  website VARCHAR(500) DEFAULT NULL,
+  purchase_date DATE DEFAULT NULL,
+  status ENUM('available','in_use','maintenance','retired','broken') DEFAULT 'available',
+  notes TEXT DEFAULT NULL,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  life_years INT(11) DEFAULT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY barcode (barcode),
+  KEY idx_asset_type (asset_type),
+  KEY idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS lab_equipment (
+  id INT(11) NOT NULL AUTO_INCREMENT,
+  asset_id INT(11) NOT NULL,
+  serial_number VARCHAR(255) DEFAULT NULL,
+  manual_file_path VARCHAR(500) DEFAULT NULL,
+  sop_file_path VARCHAR(500) DEFAULT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY asset_id (asset_id),
+  CONSTRAINT lab_equipment_asset_fk FOREIGN KEY (asset_id) REFERENCES lab_assets (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS lab_xray_pucks (
+  id INT(11) NOT NULL AUTO_INCREMENT,
+  asset_id INT(11) NOT NULL,
+  capacity INT(11) DEFAULT NULL,
+  PRIMARY KEY (id),
+  KEY idx_asset_id (asset_id),
+  CONSTRAINT lab_xray_pucks_asset_fk FOREIGN KEY (asset_id) REFERENCES lab_assets (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS lab_cryoem_pucks (
+  id INT(11) NOT NULL AUTO_INCREMENT,
+  asset_id INT(11) NOT NULL,
+  capacity INT(11) DEFAULT NULL,
+  PRIMARY KEY (id),
+  KEY idx_asset_id (asset_id),
+  CONSTRAINT lab_cryoem_pucks_asset_fk FOREIGN KEY (asset_id) REFERENCES lab_assets (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS lab_puck_shelves (
+  id INT(11) NOT NULL AUTO_INCREMENT,
+  asset_id INT(11) NOT NULL,
+  capacity INT(11) DEFAULT NULL,
+  PRIMARY KEY (id),
+  KEY idx_asset_id (asset_id),
+  CONSTRAINT lab_puck_shelves_asset_fk FOREIGN KEY (asset_id) REFERENCES lab_assets (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS lab_dry_shippers (
+  id INT(11) NOT NULL AUTO_INCREMENT,
+  asset_id INT(11) NOT NULL,
+  lifetime INT(11) DEFAULT NULL,
+  volume DECIMAL(10,2) DEFAULT NULL,
+  weight DECIMAL(10,2) DEFAULT NULL,
+  holding_time INT(11) DEFAULT NULL,
+  retirement_date DATE DEFAULT NULL,
+  PRIMARY KEY (id),
+  KEY idx_asset_id (asset_id),
+  CONSTRAINT lab_dry_shippers_asset_fk FOREIGN KEY (asset_id) REFERENCES lab_assets (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS lab_chemicals (
+  id INT(11) NOT NULL AUTO_INCREMENT,
+  cas VARCHAR(20) DEFAULT NULL,
+  short_name VARCHAR(100) NOT NULL,
+  full_name VARCHAR(500) NOT NULL,
+  iupac_name VARCHAR(500) DEFAULT NULL,
+  synonyms TEXT DEFAULT NULL,
+  molecular_formula VARCHAR(100) DEFAULT NULL,
+  molecular_weight DECIMAL(10,4) DEFAULT NULL,
+  form VARCHAR(100) DEFAULT NULL,
+  grade VARCHAR(100) DEFAULT NULL,
+  purity VARCHAR(100) DEFAULT NULL,
+  ph VARCHAR(50) DEFAULT NULL,
+  pka VARCHAR(50) DEFAULT NULL,
+  density VARCHAR(50) DEFAULT NULL,
+  melting_point VARCHAR(50) DEFAULT NULL,
+  boiling_point VARCHAR(50) DEFAULT NULL,
+  storage_condition ENUM('RT','4C','-20C','-80C') NOT NULL DEFAULT 'RT',
+  description TEXT DEFAULT NULL,
+  applications TEXT DEFAULT NULL,
+  smiles TEXT DEFAULT NULL,
+  inchi TEXT DEFAULT NULL,
+  inchikey VARCHAR(50) DEFAULT NULL,
+  ghs_hazards LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(ghs_hazards)),
+  pubchem_cid INT(11) DEFAULT NULL,
+  pubchem_fetched_at DATETIME DEFAULT NULL,
+  supplier_url VARCHAR(500) DEFAULT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_cas (cas)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- A bottle of a chemical. added_by is a core user id.
+CREATE TABLE IF NOT EXISTS lab_chemical_instances (
+  id INT(11) NOT NULL AUTO_INCREMENT,
+  chemical_id INT(11) NOT NULL,
+  supplier VARCHAR(200) DEFAULT NULL,
+  catalog_number VARCHAR(100) DEFAULT NULL,
+  supplier_url VARCHAR(500) DEFAULT NULL,
+  lot_number VARCHAR(100) DEFAULT NULL,
+  gtin VARCHAR(20) DEFAULT NULL,
+  barcode_raw VARCHAR(500) DEFAULT NULL,
+  quantity DECIMAL(10,3) DEFAULT NULL,
+  unit VARCHAR(20) DEFAULT NULL,
+  location ENUM('RT','4C','-20C','-80C') NOT NULL DEFAULT 'RT',
+  location_detail VARCHAR(200) DEFAULT NULL,
+  expiry_date DATE DEFAULT NULL,
+  notes TEXT DEFAULT NULL,
+  added_by INT(11) DEFAULT NULL,
+  added_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY chemical_id (chemical_id),
+  CONSTRAINT lab_chemical_instances_chemical_fk FOREIGN KEY (chemical_id) REFERENCES lab_chemicals (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
