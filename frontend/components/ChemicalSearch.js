@@ -142,7 +142,7 @@ function ChemicalSearch({ coreApi, typed, onType, onResult, onSupplier, onBarcod
       {note && (
         <div style={styles.warnText} role="status">
           {note.text}
-          {isWebAddress(note.url) && <> <a href={note.url} target="_blank" rel="noopener noreferrer">Open the supplier’s page</a></>}
+          {isWebAddress(note.url) && <> <a href={note.url} rel="noreferrer">Open the supplier’s page</a></>}
         </div>
       )}
 

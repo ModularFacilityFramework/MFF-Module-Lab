@@ -251,7 +251,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     if (field.type === 'date') return dates.formatDate(value);
     if (field.type === 'status') return statusLabel(value);
     if (field.type === 'url') {
-      return isWebAddress(value) ? <a href={value} target="_blank" rel="noopener noreferrer">Link</a> : value;
+      return isWebAddress(value) ? <a href={value} rel="noreferrer">Link</a> : value;
     }
     return value;
   }

@@ -190,8 +190,8 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
             </div>
           )}
           <div style={{ ...styles.rowButtons, flexWrap: 'wrap', alignItems: 'center', marginTop: '8px', gap: '12px' }}>
-            {page && <a href={page} target="_blank" rel="noopener noreferrer">Supplier page</a>}
-            {c.pubchem_cid && <a href={pubchemUrl(c.pubchem_cid)} target="_blank" rel="noopener noreferrer">PubChem</a>}
+            {page && <a href={page} rel="noreferrer">Supplier page</a>}
+            {c.pubchem_cid && <a href={pubchemUrl(c.pubchem_cid)} rel="noreferrer">PubChem</a>}
             {canWrite && <button type="button" style={styles.secondaryButton} onClick={() => open('edit', c)}>Edit chemical</button>}
             {canWrite && <button type="button" style={styles.secondaryButton} onClick={() => open('bottle', c)}>+ Add bottle</button>}
           </div>

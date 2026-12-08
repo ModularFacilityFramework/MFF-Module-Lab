@@ -203,7 +203,7 @@ function ChemicalForm({ coreApi, draft, update, onSaved, onCancel, onDeleteBottl
           {step === 2 && (
             <>
               {(draft.messages || []).map(text => <div key={text} style={styles.warnText}>{text}</div>)}
-              {isWebAddress(draft.pageUrl) && <div style={{ fontSize: '13px', marginBottom: '8px' }}><a href={draft.pageUrl} target="_blank" rel="noopener noreferrer">Open the page this came from</a></div>}
+              {isWebAddress(draft.pageUrl) && <div style={{ fontSize: '13px', marginBottom: '8px' }}><a href={draft.pageUrl} rel="noreferrer">Open the page this came from</a></div>}
               <FieldGrid coreApi={coreApi} idPrefix="lab-chemical" fields={CHEMICAL_FIELDS} values={chemical} sources={draft.sources} onChange={setChemical} />
             </>
           )}
@@ -218,7 +218,7 @@ function ChemicalForm({ coreApi, draft, update, onSaved, onCancel, onDeleteBottl
               {chemical.smiles && <div style={{ overflowWrap: 'anywhere' }}>SMILES: {chemical.smiles}</div>}
               {chemical.inchikey && <div>InChIKey: {chemical.inchikey}</div>}
               {chemical.ghs_hazards.length > 0 && <div style={{ marginTop: '8px' }}><div>GHS hazards:</div><Hazards list={chemical.ghs_hazards} /></div>}
-              {chemical.pubchem_cid && <div style={{ marginTop: '8px' }}><a href={pubchemUrl(chemical.pubchem_cid)} target="_blank" rel="noopener noreferrer">View on PubChem</a></div>}
+              {chemical.pubchem_cid && <div style={{ marginTop: '8px' }}><a href={pubchemUrl(chemical.pubchem_cid)} rel="noreferrer">View on PubChem</a></div>}
             </div>
           )}
 
