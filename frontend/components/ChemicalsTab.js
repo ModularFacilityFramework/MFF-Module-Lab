@@ -41,6 +41,10 @@ const MORE_FIELDS = CHEMICAL_FIELDS.filter(field => !SHOWN_ELSEWHERE.includes(fi
 
 const isDraft = (saved) => saved === null || !!(saved && saved.mode && saved.chemical && saved.instance && saved.start);
 
+// Which form a draft is: what it does, and to what.
+const formKey = (draft) => `${draft.mode}:${draft.chemicalId || ''}:${draft.instanceId || ''}`;
+const isAside = (saved) => !!saved && typeof saved === 'object' && Object.values(saved).every(kept => kept && isDraft(kept));
+
 // One row for each bottle, and one for a chemical that has none.
 const toRows = (chemicals) => chemicals.flatMap(chemical =>
   (chemical.instances.length ? chemical.instances : [null]).map(bottle => ({ key: `${chemical.id}:${bottle ? bottle.id : 0}`, chemical, bottle })));
@@ -62,6 +66,9 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
   // The row whose chemical is open, as "chemical:bottle".
   const [openRow, setOpenRow] = usePageState('lab.chemicals.open', '', value => typeof value === 'string');
   const [draft, setDraft, closeDraft] = usePageState('lab.chemicals.draft', null, isDraft);
+  // Forms with typing in them that another form has taken the place of, by
+  // formKey. Opening one again brings it back.
+  const [aside, setAside] = usePageState('lab.chemicals.aside', {}, isAside);
   const mounted = useRef(true);
 
   const load = useCallback(async () => {
@@ -94,17 +101,17 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
   const shownOpen = sorted.rows.find(row => row.key === openRow) ||
     sorted.rows.find(row => openRow && row.key.split(':')[0] === openRow.split(':')[0]);
 
-  // A new, untouched form needs no warning when it is thrown away. When adding,
-  // something typed into the search counts too.
+  // Whether the open form holds anything worth keeping. When adding, something
+  // typed into the search counts too.
   const altered = !!draft && JSON.stringify([draft.chemical, draft.instance]) !== JSON.stringify([draft.start.chemical, draft.start.instance]);
   const searched = !!draft && draft.mode === 'add' && Object.values(draft.search || {}).some(Boolean);
-  const mayDiscard = () => !(altered || searched) || window.confirm('Discard your unsaved changes in the open form?');
 
+  // Shows the form at once. The open one is set aside if something was typed in
+  // it, so nothing is lost and nothing needs asking.
   function open(mode, ofChemical = null, ofBottle = null) {
-    if (!mayDiscard()) return;
     const start = { chemical: chemicalValues(ofChemical), instance: bottleValues(ofBottle) };
     const record = mode === 'edit' ? ofChemical : mode === 'editBottle' ? ofBottle : null;
-    setDraft({
+    const next = {
       mode,
       step: { add: 1, edit: 2, bottle: 4, editBottle: 4 }[mode],
       chemicalId: ofChemical ? ofChemical.id : null,
@@ -119,11 +126,13 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
       messages: [],
       pageUrl: '',
       fetched: false
-    });
-  }
-
-  function cancel() {
-    if (mayDiscard()) closeDraft();
+    };
+    const key = formKey(next);
+    if (draft && !orphaned && formKey(draft) === key) return;
+    const { [key]: kept, ...others } = aside;
+    if (draft && !orphaned && (altered || searched)) others[formKey(draft)] = draft;
+    setAside(others);
+    setDraft(kept || next);
   }
 
   const update = useCallback((change) => setDraft(open_ => (open_ ? change(open_) : open_)), [setDraft]);
@@ -213,7 +222,7 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
           draft={draft}
           update={update}
           onSaved={saved}
-          onCancel={cancel}
+          onCancel={closeDraft}
           onDeleteBottle={deleteBottle}
           title={titles[draft.mode]}
           warning={stale ? 'This has been changed since you started editing it. Saving replaces those changes with what is in this form.' : ''}

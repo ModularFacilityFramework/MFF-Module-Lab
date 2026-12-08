@@ -17,6 +17,10 @@ const GONE = 'That item no longer exists.';
 
 const isDraft = (saved) => saved === null || !!(saved && saved.values && saved.start);
 
+// Which form a draft is: a new item, a copy of one, or an item being edited.
+const formKey = (draft) => (draft.id === null ? draft.copyOf || 'new' : String(draft.id));
+const isAside = (saved) => !!saved && typeof saved === 'object' && Object.values(saved).every(kept => kept && isDraft(kept));
+
 // Only a web address becomes a link.
 const isWebAddress = (text) => /^https?:\/\//i.test(text);
 
@@ -39,6 +43,9 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   // remove: { slot: true } files to take off on save, browse: slot of the open
   // cloud browser }.
   const [draft, setDraft, closeDraft] = usePageState(`lab.${kind}.draft`, null, isDraft);
+  // Forms with typing in them that another form has taken the place of, by
+  // formKey. Opening one again brings it back.
+  const [aside, setAside] = usePageState(`lab.${kind}.aside`, {}, isAside);
   // The item a reader has open.
   const [viewed, setViewed] = usePageState(`lab.${kind}.view`, 0, value => Number.isInteger(value));
   // Files chosen but not sent yet: { slot: File }. A reload would lose them.
@@ -92,7 +99,6 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     Object.keys(chosen).length > 0 ||
     Object.values(removed).some(Boolean)
   );
-  const mayDiscard = () => !changed || window.confirm('Discard your unsaved changes in the open form?');
 
   function resetForm() {
     setFormError('');
@@ -100,23 +106,30 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     setChosen({});
   }
 
-  function openForm(item) {
-    if (!mayDiscard()) return;
-    const values = formValues(register.fields, item);
+  // Shows another form at once. The open one is set aside if something was typed
+  // in it, so nothing is lost and nothing needs asking.
+  function show(next) {
+    const key = formKey(next);
+    if (draft && !orphaned && formKey(draft) === key) return;
+    const { [key]: kept, ...others } = aside;
+    if (draft && !orphaned && changed) others[formKey(draft)] = { ...draft, browse: null };
+    setAside(others);
     resetForm();
-    setDraft({ id: item ? item.id : null, base: item ? item.updated_at : null, start: values, values });
+    setDraft(kept || next);
+  }
+
+  function openForm(item) {
+    const values = formValues(register.fields, item);
+    show({ id: item ? item.id : null, base: item ? item.updated_at : null, start: values, values });
   }
 
   function openCopy(item) {
-    if (!mayDiscard()) return;
     // A barcode belongs to one item, so a copy starts without it.
     const values = { ...formValues(register.fields, item), name: `${item.name} (Copy)`.slice(0, 255), barcode: '' };
-    resetForm();
-    setDraft({ id: null, base: null, start: formValues(register.fields, null), values });
+    show({ id: null, copyOf: `copy-${item.id}`, base: null, start: formValues(register.fields, null), values });
   }
 
   function cancel() {
-    if (!mayDiscard()) return;
     resetForm();
     closeDraft();
   }
@@ -210,14 +223,15 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     }
   }
 
-  function setStatus(item, status, question) {
-    if (!window.confirm(question)) return;
+  function setStatus(item, status) {
     act(async () => {
       await api.put(`/lab/${kind}/${item.id}`, { status });
-      // An open form on the same item must not put the old status back.
-      setDraft(open => (open && open.id === item.id
-        ? { ...open, base: null, start: { ...open.start, status }, values: { ...open.values, status } }
-        : open));
+      // A form on the same item, open or set aside, must not put the old status back.
+      const withStatus = form => (form && form.id === item.id
+        ? { ...form, base: null, start: { ...form.start, status }, values: { ...form.values, status } }
+        : form);
+      setDraft(withStatus);
+      setAside(kept => (kept[item.id] ? { ...kept, [item.id]: withStatus(kept[item.id]) } : kept));
     });
   }
 
@@ -227,6 +241,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     act(async () => {
       await api.delete(`/lab/${kind}/${item.id}`);
       if (draft && draft.id === item.id) closeDraft();
+      setAside(({ [item.id]: gone, ...kept }) => kept);
     });
   }
 
@@ -367,7 +382,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
                           type="button"
                           style={styles.secondaryButton}
                           disabled={busy || item.status === 'in_use'}
-                          onClick={() => setStatus(item, 'in_use', `Mark "${item.name}" as checked out (in use)?`)}
+                          onClick={() => setStatus(item, 'in_use')}
                         >
                           Check out
                         </button>
@@ -375,7 +390,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
                           type="button"
                           style={styles.secondaryButton}
                           disabled={busy || item.status === 'retired'}
-                          onClick={() => setStatus(item, 'retired', `Archive "${item.name}" (mark as retired)?`)}
+                          onClick={() => setStatus(item, 'retired')}
                         >
                           Archive
                         </button>
