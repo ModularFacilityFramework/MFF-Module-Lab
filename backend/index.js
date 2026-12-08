@@ -3,7 +3,8 @@
 // for the full coreApi contract. This file is the ONLY place this module talks to core.
 //
 // Every route is behind coreApi.authenticateToken and coreApi.requirePage('<the
-// tab's key>').
+// tab's key>'). Core asks for read access on a GET and write access on anything
+// else; a GET that only serves an add or change form asks for write itself.
 const express = require('express');
 const manifest = require('../module.manifest.json');
 const createModulePool = require('./config/database');

@@ -1,5 +1,6 @@
-// One asset register: its table, and the form for adding and editing. Anyone who
-// has the page may change it; the server checks the same page.
+// One asset register: its table, and the form for adding and editing. With read
+// access only (canWrite false) an item can be viewed and its files downloaded;
+// the server checks the same.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AssetForm from './AssetForm';
 import CloudPicker from './CloudPicker';
@@ -22,7 +23,7 @@ const isWebAddress = (text) => /^https?:\/\//i.test(text);
 // Older core has no way to hold off its reload after an update.
 const noHold = () => {};
 
-function AssetRegister({ coreApi, kind }) {
+function AssetRegister({ coreApi, kind, canWrite = true }) {
   const register = REGISTERS[kind];
   const { api, usePageState, useSortedRows, dates } = coreApi;
   const { SortHeader } = coreApi.ui;
@@ -38,6 +39,8 @@ function AssetRegister({ coreApi, kind }) {
   // remove: { slot: true } files to take off on save, browse: slot of the open
   // cloud browser }.
   const [draft, setDraft, closeDraft] = usePageState(`lab.${kind}.draft`, null, isDraft);
+  // The item a reader has open.
+  const [viewed, setViewed] = usePageState(`lab.${kind}.view`, 0, value => Number.isInteger(value));
   // Files chosen but not sent yet: { slot: File }. A reload would lose them.
   const [chosen, setChosen] = useState({});
   const useHold = coreApi.useHoldReload || noHold;
@@ -245,14 +248,34 @@ function AssetRegister({ coreApi, kind }) {
   }
 
   const staleForm = editing && draft.base && editing.updated_at !== draft.base;
+  const viewing = canWrite ? null : items.find(item => item.id === viewed);
 
   return (
     <div>
-      <div style={styles.toolbar}>
-        <button type="button" style={styles.primaryButton} onClick={() => openForm(null)}>+ {register.addLabel}</button>
-      </div>
+      {canWrite && (
+        <div style={styles.toolbar}>
+          <button type="button" style={styles.primaryButton} onClick={() => openForm(null)}>+ {register.addLabel}</button>
+        </div>
+      )}
 
-      {draft && !orphaned && (
+      {viewing && (
+        <div style={styles.panel} role="group" aria-label={viewing.name}>
+          <div style={styles.panelTitle}>{viewing.name}</div>
+          <div style={styles.fieldGrid}>
+            {register.fields.map(field => (
+              <div key={field.key} style={field.type === 'notes' ? { gridColumn: '1 / -1' } : undefined}>
+                <div style={styles.fieldLabel}>{field.label}</div>
+                <div style={{ fontSize: '13px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{shown(field, viewing) || '—'}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ marginTop: '12px' }}>
+            <button type="button" style={styles.secondaryButton} onClick={() => setViewed(0)}>Close</button>
+          </div>
+        </div>
+      )}
+
+      {canWrite && draft && !orphaned && (
         <AssetForm
           // A new key for another item, so nothing typed in one form shows in the next.
           key={draft.id === null ? 'new' : draft.id}
@@ -286,7 +309,7 @@ function AssetRegister({ coreApi, kind }) {
         </AssetForm>
       )}
 
-      {editing && draft.browse && (
+      {canWrite && editing && draft.browse && (
         <CloudPicker
           coreApi={coreApi}
           title={`Browse cloud files (${files.find(file => file.slot === draft.browse).label})`}
@@ -312,7 +335,7 @@ function AssetRegister({ coreApi, kind }) {
                 {files.map(file => (
                   <SortHeader key={file.slot} table={sorted} column={file.column} style={styles.headCell}>{file.label}</SortHeader>
                 ))}
-                <th style={styles.headCell}>Actions</th>
+                <th style={styles.headCell}>{canWrite ? 'Actions' : 'Details'}</th>
               </tr>
             </thead>
             <tbody>
@@ -334,27 +357,31 @@ function AssetRegister({ coreApi, kind }) {
                     </td>
                   ))}
                   <td style={styles.cell}>
-                    <div style={styles.rowButtons}>
-                      <button type="button" style={styles.secondaryButton} onClick={() => openForm(item)}>Edit</button>
-                      <button type="button" style={styles.secondaryButton} onClick={() => openCopy(item)}>Copy</button>
-                      <button
-                        type="button"
-                        style={styles.secondaryButton}
-                        disabled={busy || item.status === 'in_use'}
-                        onClick={() => setStatus(item, 'in_use', `Mark "${item.name}" as checked out (in use)?`)}
-                      >
-                        Check out
-                      </button>
-                      <button
-                        type="button"
-                        style={styles.secondaryButton}
-                        disabled={busy || item.status === 'retired'}
-                        onClick={() => setStatus(item, 'retired', `Archive "${item.name}" (mark as retired)?`)}
-                      >
-                        Archive
-                      </button>
-                      <button type="button" style={styles.dangerButton} disabled={busy} onClick={() => remove(item)}>Delete</button>
-                    </div>
+                    {!canWrite ? (
+                      <button type="button" style={styles.secondaryButton} aria-label={`View ${item.name}`} onClick={() => setViewed(item.id)}>View</button>
+                    ) : (
+                      <div style={styles.rowButtons}>
+                        <button type="button" style={styles.secondaryButton} onClick={() => openForm(item)}>Edit</button>
+                        <button type="button" style={styles.secondaryButton} onClick={() => openCopy(item)}>Copy</button>
+                        <button
+                          type="button"
+                          style={styles.secondaryButton}
+                          disabled={busy || item.status === 'in_use'}
+                          onClick={() => setStatus(item, 'in_use', `Mark "${item.name}" as checked out (in use)?`)}
+                        >
+                          Check out
+                        </button>
+                        <button
+                          type="button"
+                          style={styles.secondaryButton}
+                          disabled={busy || item.status === 'retired'}
+                          onClick={() => setStatus(item, 'retired', `Archive "${item.name}" (mark as retired)?`)}
+                        >
+                          Archive
+                        </button>
+                        <button type="button" style={styles.dangerButton} disabled={busy} onClick={() => remove(item)}>Delete</button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

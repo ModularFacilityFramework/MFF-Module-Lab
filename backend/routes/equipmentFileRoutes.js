@@ -17,6 +17,8 @@ function buildRouter(coreApi) {
   const { pool } = coreApi;
   const config = () => coreApi.getModuleConfig();
   const guard = [coreApi.authenticateToken, coreApi.requirePage('equipment')];
+  // The shared folder is listed only to attach a file from it.
+  const writer = [coreApi.authenticateToken, coreApi.requirePage('equipment', { level: 'write' })];
 
   async function findEquipment(conn, id, lock = '') {
     const rows = await conn.query(
@@ -61,7 +63,7 @@ function buildRouter(coreApi) {
     return { file: name };
   }
 
-  router.get('/equipment/cloud-files', guard, handle(async (req, res) => {
+  router.get('/equipment/cloud-files', writer, handle(async (req, res) => {
     res.json(await files.cloudList(config(), req.query.path === undefined ? '' : req.query.path));
   }));
 

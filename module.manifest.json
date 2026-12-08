@@ -1,9 +1,10 @@
 {
   "id": "lab",
   "label": "Lab",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "tablePrefix": "lab_",
   "mountPath": "/lab",
+  "accessLevels": true,
   "backendEntry": "backend/index.js",
   "frontendEntry": "frontend/index.js",
   "pages": [

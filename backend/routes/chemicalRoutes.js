@@ -123,6 +123,8 @@ function buildRouter(coreApi) {
   const router = express.Router();
   const { pool } = coreApi;
   const guard = [coreApi.authenticateToken, coreApi.requirePage('chemicals')];
+  // The lookups only fill in the add form.
+  const writer = [coreApi.authenticateToken, coreApi.requirePage('chemicals', { level: 'write' })];
   const CAS_TAKEN = 'A chemical with this CAS number is already here.';
 
   // "First Last (username)" by core user id; no names if core cannot list them.
@@ -157,24 +159,24 @@ function buildRouter(coreApi) {
 
   // --- Lookups (before /chemicals/:id) ---
 
-  router.get('/chemicals/lookup/search', guard, handle(async (req, res) => {
+  router.get('/chemicals/lookup/search', writer, handle(async (req, res) => {
     res.json(await lookups.search(parameter(req, 'q', 'Something to search for')));
   }));
 
-  router.get('/chemicals/lookup/scrape', guard, handle(async (req, res) => {
+  router.get('/chemicals/lookup/scrape', writer, handle(async (req, res) => {
     const url = parameter(req, 'url', 'The page address', 2000);
     res.json(await lookups.fromAddress(url, { title: optional(req, 'title'), query: optional(req, 'q') }));
   }));
 
-  router.get('/chemicals/lookup/barcode', guard, handle(async (req, res) => {
+  router.get('/chemicals/lookup/barcode', writer, handle(async (req, res) => {
     res.json(parseBarcode(parameter(req, 'code', 'A barcode', 500)));
   }));
 
-  router.get('/chemicals/lookup/supplier', guard, handle(async (req, res) => {
+  router.get('/chemicals/lookup/supplier', writer, handle(async (req, res) => {
     res.json(await lookups.fromCatalogue(parameter(req, 'supplier', 'A supplier'), parameter(req, 'catno', 'A catalogue number', 61)));
   }));
 
-  router.get('/chemicals/lookup/pubchem', guard, handle(async (req, res) => {
+  router.get('/chemicals/lookup/pubchem', writer, handle(async (req, res) => {
     const found = await lookups.fromPubchem(parameter(req, 'cas', 'A CAS number or name'));
     if (!found) throw fail(404, 'PubChem does not know that CAS number or name.');
     res.json(found);

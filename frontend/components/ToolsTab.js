@@ -11,7 +11,7 @@ const TOOL_TABS = [
 ];
 const TOOL_KEYS = TOOL_TABS.map(tab => tab.key);
 
-function ToolsTab({ coreApi }) {
+function ToolsTab({ coreApi, canWrite }) {
   const [saved, setSaved] = coreApi.usePageState('lab.tools.tab', TOOL_KEYS[0], TOOL_KEYS);
   const current = TOOL_TABS.find(tab => tab.key === saved) || TOOL_TABS[0];
 
@@ -19,7 +19,7 @@ function ToolsTab({ coreApi }) {
     <div>
       <TabBar coreApi={coreApi} tabs={TOOL_TABS} current={current} onSelect={setSaved} />
       {/* Each register has its own list, form and sort order. */}
-      <AssetRegister key={current.kind} coreApi={coreApi} kind={current.kind} />
+      <AssetRegister key={current.kind} coreApi={coreApi} kind={current.kind} canWrite={canWrite} />
     </div>
   );
 }

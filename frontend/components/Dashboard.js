@@ -6,7 +6,8 @@
 // Each tab is a page in module.manifest.json's "pages", with the same key: an
 // admin grants it at Setup > Preferences > Access (developers and
 // administrators always have it). The server enforces the same keys with
-// coreApi.requirePage on its routes. A new tab goes in TABS here, in the
+// coreApi.requirePage on its routes. A person with read access to a tab gets
+// canWrite false and sees no way to change anything. A new tab goes in TABS here, in the
 // manifest, and gets its help page in docs/help/lab/.
 import React from 'react';
 import TabBar from './TabBar';
@@ -30,7 +31,8 @@ const loadingStyle = { textAlign: 'center', padding: '20px' };
 
 function Dashboard({ coreApi }) {
   const { useModuleAccess, usePageState } = coreApi;
-  const { loading, pages } = useModuleAccess('lab');
+  const access = useModuleAccess('lab');
+  const { loading, pages } = access;
   // Kept per user, so it survives leaving the page and reloading.
   const [activeTab, setActiveTab] = usePageState('lab.main.tab', ALL_KEYS[0], ALL_KEYS);
 
@@ -40,11 +42,13 @@ function Dashboard({ coreApi }) {
   const currentTab = visibleTabs.find(t => t.key === activeTab) || visibleTabs[0];
   if (!currentTab) return <div style={loadingStyle}>You don&apos;t have access to any tab in this module.</div>;
   const ActiveComponent = currentTab.component;
+  // Older core has no read-only level.
+  const canWrite = access.canWrite ? !!access.canWrite(currentTab.key) : true;
 
   return (
     <div style={{ color: 'var(--ink)' }}>
       <TabBar coreApi={coreApi} tabs={visibleTabs} current={currentTab} onSelect={setActiveTab} />
-      <ActiveComponent coreApi={coreApi} />
+      <ActiveComponent coreApi={coreApi} canWrite={canWrite} />
     </div>
   );
 }

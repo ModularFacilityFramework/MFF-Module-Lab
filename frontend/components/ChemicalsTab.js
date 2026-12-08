@@ -1,9 +1,10 @@
 // Chemicals: one row for each bottle, with the chemical's details under a row
-// when its name is clicked. Anyone with the page may add and change; the server
-// checks the same page. A chemical is never deleted; a bottle can be.
+// when its name is clicked. With read access only (canWrite false) nothing can be
+// added or changed, and the details also list what the forms would show; the
+// server checks the same. A chemical is never deleted; a bottle can be.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ChemicalForm, { Hazards } from './ChemicalForm';
-import { bottleValues, chemicalValues, isWebAddress, pubchemUrl, storageLabel } from './chemicals';
+import { CHEMICAL_FIELDS, bottleValues, chemicalValues, isWebAddress, pubchemUrl, storageLabel } from './chemicals';
 import * as styles from './styles';
 
 const NoHelpTip = ({ children }) => children || null;
@@ -33,6 +34,11 @@ const HEADINGS = [
   ['location', 'Location'], ['lot_number', 'Lot'], ['expiry_date', 'Expiry'], ['quantity', 'Qty']
 ];
 
+// Details a reader would otherwise miss: they are on the form, not in the table or
+// the lines above them.
+const SHOWN_ELSEWHERE = ['short_name', 'full_name', 'cas', 'molecular_formula', 'storage_condition', 'supplier_url'];
+const MORE_FIELDS = CHEMICAL_FIELDS.filter(field => !SHOWN_ELSEWHERE.includes(field.key));
+
 const isDraft = (saved) => saved === null || !!(saved && saved.mode && saved.chemical && saved.instance && saved.start);
 
 // One row for each bottle, and one for a chemical that has none.
@@ -46,7 +52,7 @@ function matches(row, text) {
     .some(value => value && value.toLowerCase().includes(needle));
 }
 
-function ChemicalsTab({ coreApi }) {
+function ChemicalsTab({ coreApi, canWrite = true }) {
   const { api, usePageState, useSortedRows, dates } = coreApi;
   const { SortHeader } = coreApi.ui;
   const HelpTip = coreApi.ui.HelpTip || NoHelpTip;
@@ -160,12 +166,15 @@ function ChemicalsTab({ coreApi }) {
     const page = [c.supplier_url, b && b.supplier_url].find(isWebAddress);
     return (
       <tr key={`${row.key}-detail`}>
-        <td colSpan={HEADINGS.length + 1} style={detailCell}>
+        <td colSpan={HEADINGS.length + (canWrite ? 1 : 0)} style={detailCell}>
           <div>Storage: {storageLabel(c.storage_condition)}</div>
           {c.molecular_formula && <div>Molecular formula: {c.molecular_formula}</div>}
           {c.smiles && <div>SMILES: {c.smiles}</div>}
           {c.inchikey && <div>InChIKey: {c.inchikey}</div>}
           {c.ghs_hazards.length > 0 && <div>GHS: <Hazards list={c.ghs_hazards} /></div>}
+          {!canWrite && MORE_FIELDS.filter(field => c[field.key] !== null && c[field.key] !== undefined && c[field.key] !== '').map(field => (
+            <div key={field.key} style={{ whiteSpace: 'pre-wrap' }}>{field.label}: {c[field.key]}</div>
+          ))}
           {b && (
             <div>
               This bottle: {[b.location_detail, b.notes, `added ${dates.formatDate(b.added_at)}${b.added_by_name ? ` by ${b.added_by_name}` : ''}`].filter(Boolean).join(' · ')}
@@ -174,8 +183,8 @@ function ChemicalsTab({ coreApi }) {
           <div style={{ ...styles.rowButtons, flexWrap: 'wrap', alignItems: 'center', marginTop: '8px', gap: '12px' }}>
             {page && <a href={page} target="_blank" rel="noopener noreferrer">Supplier page</a>}
             {c.pubchem_cid && <a href={pubchemUrl(c.pubchem_cid)} target="_blank" rel="noopener noreferrer">PubChem</a>}
-            <button type="button" style={styles.secondaryButton} onClick={() => open('edit', c)}>Edit chemical</button>
-            <button type="button" style={styles.secondaryButton} onClick={() => open('bottle', c)}>+ Add bottle</button>
+            {canWrite && <button type="button" style={styles.secondaryButton} onClick={() => open('edit', c)}>Edit chemical</button>}
+            {canWrite && <button type="button" style={styles.secondaryButton} onClick={() => open('bottle', c)}>+ Add bottle</button>}
           </div>
         </td>
       </tr>
@@ -185,7 +194,7 @@ function ChemicalsTab({ coreApi }) {
   return (
     <div>
       <div style={styles.toolbar}>
-        <button type="button" style={styles.primaryButton} onClick={() => open('add')}>+ Add chemical</button>
+        {canWrite && <button type="button" style={styles.primaryButton} onClick={() => open('add')}>+ Add chemical</button>}
         <input
           type="search"
           aria-label="Search chemicals"
@@ -197,7 +206,7 @@ function ChemicalsTab({ coreApi }) {
         <HelpTip module="lab" tab="chemicals" tipKey="list_search" />
       </div>
 
-      {draft && !orphaned && (
+      {canWrite && draft && !orphaned && (
         <ChemicalForm
           key={`${draft.mode}-${draft.serial}`}
           coreApi={coreApi}
@@ -221,7 +230,7 @@ function ChemicalsTab({ coreApi }) {
             <thead>
               <tr>
                 {HEADINGS.map(([key, label]) => <SortHeader key={key} table={sorted} column={key} style={styles.headCell}>{label}</SortHeader>)}
-                <th style={styles.headCell}>Actions</th>
+                {canWrite && <th style={styles.headCell}>Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -245,9 +254,11 @@ function ChemicalsTab({ coreApi }) {
                       {b && b.expiry_date ? dates.formatDate(b.expiry_date) : ''}
                     </td>
                     <td style={styles.cell}>{amount(b)}</td>
-                    <td style={styles.cell}>
-                      {b && <button type="button" style={styles.secondaryButton} aria-label={`Edit this bottle of ${c.short_name}`} onClick={() => open('editBottle', c, b)}>✏ Edit bottle</button>}
-                    </td>
+                    {canWrite && (
+                      <td style={styles.cell}>
+                        {b && <button type="button" style={styles.secondaryButton} aria-label={`Edit this bottle of ${c.short_name}`} onClick={() => open('editBottle', c, b)}>✏ Edit bottle</button>}
+                      </td>
+                    )}
                   </tr>,
                   isOpen ? detail(row) : null
                 ];
