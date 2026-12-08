@@ -48,10 +48,11 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   const [aside, setAside] = usePageState(`lab.${kind}.aside`, {}, isAside);
   // The item a reader has open.
   const [viewed, setViewed] = usePageState(`lab.${kind}.view`, 0, value => Number.isInteger(value));
-  // Files chosen but not sent yet: { slot: File }. A reload would lose them.
+  // Files chosen but not sent yet: { slot: File }. A reload would lose them, so
+  // core's silent reload after an update waits while their form is open.
   const [chosen, setChosen] = useState({});
   const useHold = coreApi.useHoldReload || noHold;
-  useHold(Object.keys(chosen).length > 0, 'A chosen file has not been sent yet. Save or cancel the form.');
+  useHold(canWrite && !!draft && Object.keys(chosen).length > 0, 'A chosen file has not been sent yet. Save or cancel the form.');
   const mounted = useRef(true);
   // An item just added, which the list on screen may not have yet.
   const added = useRef(null);
