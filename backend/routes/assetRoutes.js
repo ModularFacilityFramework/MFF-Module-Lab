@@ -134,4 +134,3 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
 }
 
 module.exports = buildRouter;
-module.exports.KINDS = KINDS;

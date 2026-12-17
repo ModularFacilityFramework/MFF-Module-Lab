@@ -54,4 +54,4 @@ function register(coreApi) {
   if (coreApi.registerDailyReport) coreApi.registerDailyReport(() => buildReport(coreApi.pool), { area: 'people' });
 }
 
-module.exports = { register, buildReport };
+module.exports = { register };

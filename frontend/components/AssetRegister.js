@@ -9,7 +9,7 @@ import { displayName, downloadFile, filesUrl, refusal, uploadFile } from './atta
 import { REGISTERS, formValues, statusLabel } from './registers';
 import * as styles from './styles';
 
-export const message = (error, fallback) =>
+const message = (error, fallback) =>
   (error && error.response && error.response.data && error.response.data.error) || fallback;
 
 const SORT_TYPES = { number: 'number', date: 'date' };

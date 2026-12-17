@@ -141,12 +141,11 @@ function buildRouter(coreApi) {
     }
   }
 
-  // All chemicals, or the one with this id, each with its bottles.
-  async function withBottles(id) {
-    const params = id ? [id] : [];
+  // All chemicals, each with its bottles.
+  async function withBottles() {
     const [chemicals, instances] = await withConnection(pool, async (conn) => [
-      await conn.query(`SELECT ${CHEMICAL_COLUMNS.join(', ')} FROM lab_chemicals ${id ? 'WHERE id = ?' : ''} ORDER BY short_name, id`, params),
-      await conn.query(`SELECT ${INSTANCE_COLUMNS.join(', ')} FROM lab_chemical_instances ${id ? 'WHERE chemical_id = ?' : ''} ORDER BY added_at, id`, params)
+      await conn.query(`SELECT ${CHEMICAL_COLUMNS.join(', ')} FROM lab_chemicals ORDER BY short_name, id`),
+      await conn.query(`SELECT ${INSTANCE_COLUMNS.join(', ')} FROM lab_chemical_instances ORDER BY added_at, id`)
     ]);
     const names = await userNames();
     const byChemical = new Map();
@@ -157,7 +156,7 @@ function buildRouter(coreApi) {
     return chemicals.map(chemical => ({ ...parsed(chemical), instances: byChemical.get(chemical.id) || [] }));
   }
 
-  // --- Lookups (before /chemicals/:id) ---
+  // --- Lookups ---
 
   router.get('/chemicals/lookup/search', writer, handle(async (req, res) => {
     res.json(await lookups.search(parameter(req, 'q', 'Something to search for')));
@@ -186,12 +185,6 @@ function buildRouter(coreApi) {
 
   router.get('/chemicals', guard, handle(async (req, res) => {
     res.json(await withBottles());
-  }));
-
-  router.get('/chemicals/:id', guard, handle(async (req, res) => {
-    const [chemical] = await withBottles(parseId(req.params.id));
-    if (!chemical) throw fail(404, 'That chemical no longer exists.');
-    res.json(chemical);
   }));
 
   // A new chemical with its first bottle.

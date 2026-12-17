@@ -162,4 +162,4 @@ async function search(query) {
   return { results: webResults.results, web_error: webResults.error, pubchem: suggestions.slice(0, 6) };
 }
 
-module.exports = { search, fromAddress, fromCatalogue, fromPubchem, shortName };
+module.exports = { search, fromAddress, fromCatalogue, fromPubchem };

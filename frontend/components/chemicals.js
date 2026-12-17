@@ -13,7 +13,7 @@ export const storageLabel = (value) => {
 };
 
 export const SUPPLIERS = ['Sigma-Aldrich', 'Thermo Fisher', 'VWR', 'Alfa Aesar', 'TCI Chemicals', 'Abcam', 'Fluorochem', 'Cayman Chemical', 'Other'];
-export const UNITS = ['g', 'mg', 'µg', 'mL', 'L', 'µL', 'units', 'mg/mL', 'other'];
+const UNITS = ['g', 'mg', 'µg', 'mL', 'L', 'µL', 'units', 'mg/mL', 'other'];
 
 export const CHEMICAL_FIELDS = [
   { key: 'short_name', label: 'Short name', required: true, max: 100 },

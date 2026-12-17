@@ -31,4 +31,4 @@ function isCas(text) {
 
 const findCas = (text) => (String(text || '').match(/\b\d{2,7}-\d{2}-\d\b/g) || []).find(isCas) || null;
 
-module.exports = { decodeEntities, plain, clip, isCas, findCas };
+module.exports = { plain, clip, isCas, findCas };

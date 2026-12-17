@@ -178,5 +178,5 @@ async function cloudRead(config, relative) {
 }
 
 module.exports = {
-  MAX_BYTES, EXTENSIONS, tooLarge, storeFolder, downloadName, save, openStored, remove, cloudList, cloudRead
+  MAX_BYTES, tooLarge, downloadName, save, openStored, remove, cloudList, cloudRead
 };

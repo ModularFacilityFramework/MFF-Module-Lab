@@ -238,4 +238,4 @@ async function search(query) {
   }
 }
 
-module.exports = { readPage, catalogNumberFrom, catalogueUrls, fetchProductPage, search, searchResults, storageCondition, cleanTitle };
+module.exports = { readPage, catalogNumberFrom, catalogueUrls, fetchProductPage, search, cleanTitle };

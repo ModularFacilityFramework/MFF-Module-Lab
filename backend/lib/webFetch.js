@@ -143,4 +143,4 @@ async function get(address, { timeout = 12000, maxBytes = 4 * 1024 * 1024 } = {}
   throw new FetchError('network', 'The site redirected too many times.');
 }
 
-module.exports = { get, allowedUrl, isPrivateAddress, publicLookup, supplierDomain, SUPPLIERS, FetchError };
+module.exports = { get, allowedUrl, supplierDomain, SUPPLIERS, FetchError };
