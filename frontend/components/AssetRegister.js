@@ -37,6 +37,8 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
+  // An item that could not be deleted and can be retired instead.
+  const [retirable, setRetirable] = useState(0);
   const [cloudError, setCloudError] = useState('');
   // The open form: null, or { id (null when adding), base (the item's
   // updated_at when editing started), start (values then), values,
@@ -212,6 +214,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   async function act(work) {
     setBusy(true);
     setError('');
+    setRetirable(0);
     try {
       await work();
       await load();
@@ -240,7 +243,13 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     const attached = files.some(file => item[file.column]) ? ' Its attached files are deleted too.' : '';
     if (!window.confirm(`Delete "${item.name}"? This cannot be undone.${attached}`)) return;
     act(async () => {
-      await api.delete(`/lab/${kind}/${item.id}`);
+      try {
+        await api.delete(`/lab/${kind}/${item.id}`);
+      } catch (err) {
+        // In use by an equipment group: the server says why and what can be done.
+        if (err.response && err.response.data && err.response.data.offer === 'retire') setRetirable(item.id);
+        throw err;
+      }
       if (draft && draft.id === item.id) closeDraft();
       setAside(({ [item.id]: gone, ...kept }) => kept);
     });
@@ -337,6 +346,11 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
       )}
 
       {error && <div style={styles.errorText} role="alert">{error}</div>}
+      {error && canWrite && items.some(item => item.id === retirable && item.status !== 'retired') && (
+        <div style={{ marginBottom: '8px' }}>
+          <button type="button" style={styles.secondaryButton} disabled={busy} onClick={() => setStatus(items.find(item => item.id === retirable), 'retired')}>Mark it as retired</button>
+        </div>
+      )}
 
       {sorted.rows.length === 0 ? <div style={styles.mutedText}>{register.empty}</div> : (
         <div style={styles.tableBox}>

@@ -1,9 +1,11 @@
 // The asset registers: equipment, X-ray PUCKs, CryoEM PUCKs, PUCK shelves and dry
 // shippers. Each item is a row in lab_assets plus a row in its own typed table.
 // An item's id in these routes is its lab_assets id. Every route needs the Lab
-// page the register is on (Setup > Preferences > Access).
+// page the register is on (Setup > Preferences > Access). Equipment also follows
+// core's equipment groups (lib/equipmentGroups.js).
 const express = require('express');
 const { clean } = require('../lib/fields');
+const { visibleIds, onlyVisible, refuseIfUsed } = require('../lib/equipmentGroups');
 const { withConnection, withTransaction, insert, update, handle, fail, parseId } = require('../lib/db');
 
 const STATUSES = ['available', 'in_use', 'maintenance', 'retired', 'broken'];
@@ -59,6 +61,8 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
 
   for (const [kind, def] of Object.entries(KINDS)) {
     const guard = [coreApi.authenticateToken, coreApi.requirePage(def.page)];
+    const isEquipment = kind === 'equipment';
+    const oneItem = isEquipment ? [...guard, onlyVisible(coreApi)] : guard;
     const columns = [
       ...['id', ...Object.keys(def.asset), 'created_at', 'updated_at'].map((column) => `a.${column}`),
       ...[...Object.keys(def.child), ...(def.extraColumns || [])].map((column) => `c.${column}`)
@@ -87,7 +91,8 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
         `SELECT ${columns.join(', ')} FROM lab_assets a JOIN ${def.table} c ON c.asset_id = a.id WHERE a.asset_type = ? ORDER BY a.name, a.id`,
         [def.assetType]
       ));
-      res.json(Array.from(rows));
+      const visible = isEquipment ? await visibleIds(coreApi, req) : null;
+      res.json(Array.from(rows).filter((row) => !visible || visible.has(row.id)));
     }));
 
     router.post(`/${kind}`, guard, handle(async (req, res) => {
@@ -101,7 +106,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
     }, DUPLICATE_BARCODE));
 
     // Only what is sent is changed, so a status change touches nothing else.
-    router.put(`/${kind}/:id`, guard, handle(async (req, res) => {
+    router.put(`/${kind}/:id`, oneItem, handle(async (req, res) => {
       const id = parseId(req.params.id);
       const { asset, child } = read(req.body, true);
       await withTransaction(pool, async (conn) => {
@@ -112,8 +117,9 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       res.json({ id });
     }, DUPLICATE_BARCODE));
 
-    router.delete(`/${kind}/:id`, guard, handle(async (req, res) => {
+    router.delete(`/${kind}/:id`, oneItem, handle(async (req, res) => {
       const id = parseId(req.params.id);
+      if (isEquipment) await refuseIfUsed(coreApi, id);
       const row = await withTransaction(pool, async (conn) => {
         const found = await findChild(conn, id);
         // The typed row goes with it (ON DELETE CASCADE).
