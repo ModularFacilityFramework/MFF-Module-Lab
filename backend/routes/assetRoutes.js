@@ -5,7 +5,7 @@
 // core's equipment groups (lib/equipmentGroups.js).
 const express = require('express');
 const { clean } = require('../lib/fields');
-const { visibleIds, onlyVisible, refuseIfUsed } = require('../lib/equipmentGroups');
+const { visibleIds, refuseIfUsed } = require('../lib/equipmentGroups');
 const { withConnection, withTransaction, insert, update, handle, fail, parseId } = require('../lib/db');
 
 const STATUSES = ['available', 'in_use', 'maintenance', 'retired', 'broken'];
@@ -62,8 +62,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
   for (const [kind, def] of Object.entries(KINDS)) {
     const guard = [coreApi.authenticateToken, coreApi.requirePage(def.page)];
     const isEquipment = kind === 'equipment';
-    const oneItem = isEquipment ? [...guard, onlyVisible(coreApi)] : guard;
-    const columns = [
+        const columns = [
       ...['id', ...Object.keys(def.asset), 'created_at', 'updated_at'].map((column) => `a.${column}`),
       ...[...Object.keys(def.child), ...(def.extraColumns || [])].map((column) => `c.${column}`)
     ];
@@ -106,7 +105,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
     }, DUPLICATE_BARCODE));
 
     // Only what is sent is changed, so a status change touches nothing else.
-    router.put(`/${kind}/:id`, oneItem, handle(async (req, res) => {
+    router.put(`/${kind}/:id`, guard, handle(async (req, res) => {
       const id = parseId(req.params.id);
       const { asset, child } = read(req.body, true);
       await withTransaction(pool, async (conn) => {
@@ -117,7 +116,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       res.json({ id });
     }, DUPLICATE_BARCODE));
 
-    router.delete(`/${kind}/:id`, oneItem, handle(async (req, res) => {
+    router.delete(`/${kind}/:id`, guard, handle(async (req, res) => {
       const id = parseId(req.params.id);
       if (isEquipment) await refuseIfUsed(coreApi, id);
       const row = await withTransaction(pool, async (conn) => {

@@ -18,7 +18,6 @@ function buildRouter(coreApi) {
   const { pool } = coreApi;
   const config = () => coreApi.getModuleConfig();
   const guard = [coreApi.authenticateToken, coreApi.requirePage('equipment')];
-  const oneItem = [...guard, onlyVisible(coreApi)];
   // The shared folder is listed only to attach a file from it.
   const writer = [coreApi.authenticateToken, coreApi.requirePage('equipment', { level: 'write' })];
 
@@ -69,7 +68,7 @@ function buildRouter(coreApi) {
     res.json(await files.cloudList(config(), req.query.path === undefined ? '' : req.query.path));
   }));
 
-  router.post('/equipment/:id/files/:slot/from-cloud', oneItem, handle(async (req, res) => {
+  router.post('/equipment/:id/files/:slot/from-cloud', guard, handle(async (req, res) => {
     const id = parseId(req.params.id);
     columnFor(req.params.slot);
     const source = await files.cloudRead(config(), req.body && req.body.path);
@@ -86,13 +85,13 @@ function buildRouter(coreApi) {
     });
   }
 
-  router.post('/equipment/:id/files/:slot', oneItem, body, handle(async (req, res) => {
+  router.post('/equipment/:id/files/:slot', guard, body, handle(async (req, res) => {
     const id = parseId(req.params.id);
     if (!Buffer.isBuffer(req.body)) throw fail(400, 'That file is empty.');
     res.json(await attach(id, req.params.slot, req.query.name, req.body));
   }));
 
-  router.get('/equipment/:id/files/:slot', oneItem, handle(async (req, res) => {
+  router.get('/equipment/:id/files/:slot', [...guard, onlyVisible(coreApi)], handle(async (req, res) => {
     const id = parseId(req.params.id);
     const column = columnFor(req.params.slot);
     const item = await withConnection(pool, (conn) => findEquipment(conn, id));
@@ -114,7 +113,7 @@ function buildRouter(coreApi) {
     stream.pipe(res);
   }));
 
-  router.delete('/equipment/:id/files/:slot', oneItem, handle(async (req, res) => {
+  router.delete('/equipment/:id/files/:slot', guard, handle(async (req, res) => {
     const id = parseId(req.params.id);
     await setFile(id, columnFor(req.params.slot), null);
     res.json({ file: null });

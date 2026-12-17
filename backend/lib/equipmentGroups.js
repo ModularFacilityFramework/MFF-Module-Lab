@@ -3,7 +3,8 @@
 // equipment groups has neither, and Lab then behaves as before.
 const { fail } = require('./db');
 
-// These see every item; anyone else only what their groups give them.
+// These see every item, as does anyone with write on the Equipment page (they
+// manage it). People who can only read it see what their groups give them.
 const SEE_ALL = ['developer', 'administrator', 'facility_manager', 'facility_staff'];
 
 // The ids of the equipment this request may see, or null for all of it. A call a
@@ -13,6 +14,7 @@ async function visibleIds(coreApi, req) {
   if ((req.user.roles || []).some((role) => SEE_ALL.includes(role))) return null;
   let mine;
   try {
+    if (coreApi.hasPage && await coreApi.hasPage(req.user, 'equipment', { level: 'write' })) return null;
     mine = await coreApi.equipment.forUser(req.user);
   } catch (err) {
     console.error('[lab] could not check which equipment a user may use:', err.message);
