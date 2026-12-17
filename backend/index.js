@@ -12,6 +12,7 @@ const buildAssetRouter = require('./routes/assetRoutes');
 const buildEquipmentFiles = require('./routes/equipmentFileRoutes');
 const buildChemicalRouter = require('./routes/chemicalRoutes');
 const buildExternalRouter = require('./routes/externalRoutes');
+const dailyReport = require('./lib/dailyReport');
 
 module.exports = function register(coreApi) {
   // coreApi.pool is core's own database - this module's routes use its own pool.
@@ -22,6 +23,7 @@ module.exports = function register(coreApi) {
   router.use(buildAssetRouter(moduleApi, { onDelete: { equipment: equipmentFiles.removeAll } }));
   router.use(buildChemicalRouter(moduleApi));
   router.use(buildExternalRouter(moduleApi));
+  dailyReport.register(moduleApi);
   return {
     router,
     moduleId: manifest.id,
