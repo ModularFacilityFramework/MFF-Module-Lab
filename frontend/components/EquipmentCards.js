@@ -6,6 +6,9 @@ import { displayName, filesUrl } from './attachments';
 import { statusLabel } from './registers';
 import * as styles from './styles';
 
+// Core older than v0.1.303 has no help components.
+const NoHelpTip = ({ children }) => children || null;
+
 // The extra class of each kind of core button and chip.
 const BUTTON = { secondary: 'mff-btn', danger: 'mff-btn mff-btn-danger' };
 const CHIP = { available: 'mff-chip mff-chip-ok', in_use: 'mff-chip mff-chip-info', maintenance: 'mff-chip mff-chip-warn', retired: 'mff-chip mff-chip-muted', broken: 'mff-chip mff-chip-danger' };
@@ -95,6 +98,7 @@ function Order({ table, options }) {
 
 function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, onView, onEdit, onCopy, onStatus, onDelete, onDownload, onBooking }) {
   const { api } = coreApi;
+  const HelpTip = coreApi.ui.HelpTip || NoHelpTip;
   // The picture has its own place on the card, not a download button.
   const downloads = files.filter(file => file.slot !== 'picture');
   return (
@@ -123,7 +127,7 @@ function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, o
                       disabled={busy}
                       onChange={event => onBooking(item, event.target.checked)}
                     />
-                    {' '}Booking required
+                    {' '}<HelpTip module="lab" tab="equipment" tipKey="booking_needed">Booking required</HelpTip>
                   </label>
                 )}
                 {canWrite && !item.booking.grouped && <span className="mff-muted">Not in an equipment group</span>}
