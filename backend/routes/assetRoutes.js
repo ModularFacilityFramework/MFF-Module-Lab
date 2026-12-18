@@ -7,6 +7,7 @@
 const express = require('express');
 const { clean } = require('../lib/fields');
 const { visibleIds, refuseIfUsed, withGroups, setBookingNeeded } = require('../lib/equipmentGroups');
+const { withPeriods } = require('../lib/unavailable');
 const { withConnection, withTransaction, insert, update, handle, fail, parseId } = require('../lib/db');
 
 const STATUSES = ['available', 'in_use', 'maintenance', 'retired', 'broken'];
@@ -95,7 +96,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       ));
       const visible = isEquipment ? await visibleIds(coreApi, req) : null;
       const shown = Array.from(rows).filter((row) => !visible || visible.has(row.id));
-      res.json(isEquipment ? await withGroups(coreApi, shown) : shown);
+      res.json(isEquipment ? await withPeriods(coreApi, req, await withGroups(coreApi, shown)) : shown);
     }));
 
     router.post(`/${kind}`, writer, handle(async (req, res) => {

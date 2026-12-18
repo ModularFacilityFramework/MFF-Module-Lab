@@ -1,10 +1,16 @@
 {
   "id": "lab",
   "label": "Lab",
-  "version": "0.1.32",
+  "version": "0.1.33",
   "tablePrefix": "lab_",
   "mountPath": "/lab",
   "accessLevels": true,
+  "optionalCalls": [
+    {
+      "module": "bookings",
+      "page": "equipment"
+    }
+  ],
   "backendEntry": "backend/index.js",
   "frontendEntry": "frontend/index.js",
   "pages": [

@@ -12,6 +12,7 @@ const buildAssetRouter = require('./routes/assetRoutes');
 const buildEquipmentFiles = require('./routes/equipmentFileRoutes');
 const buildChemicalRouter = require('./routes/chemicalRoutes');
 const buildExternalRouter = require('./routes/externalRoutes');
+const buildUnavailableRouter = require('./routes/unavailableRoutes');
 const dailyReport = require('./lib/dailyReport');
 
 module.exports = function register(coreApi) {
@@ -23,6 +24,7 @@ module.exports = function register(coreApi) {
   router.use(buildAssetRouter(moduleApi, { onDelete: { equipment: equipmentFiles.removeAll } }));
   router.use(buildChemicalRouter(moduleApi));
   router.use(buildExternalRouter(moduleApi));
+  router.use(buildUnavailableRouter(moduleApi));
   dailyReport.register(moduleApi);
   return {
     router,

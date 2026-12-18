@@ -96,8 +96,8 @@ function Order({ table, options }) {
   );
 }
 
-function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, onView, onEdit, onCopy, onStatus, onDelete, onDownload, onBooking }) {
-  const { api } = coreApi;
+function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, onView, onEdit, onCopy, onStatus, onDelete, onDownload, onBooking, onUnavailable, onCancelPeriod }) {
+  const { api, dates } = coreApi;
   const HelpTip = coreApi.ui.HelpTip || NoHelpTip;
   // The picture has its own place on the card, not a download button.
   const downloads = files.filter(file => file.slot !== 'picture');
@@ -134,6 +134,18 @@ function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, o
                 {!canWrite && item.booking.needed && <span className="mff-chip mff-chip-info">Booking required</span>}
               </div>
             )}
+            {item.unavailable && item.unavailable.map(period => (
+              <div key={period.id} style={wrapRow}>
+                <span className="mff-chip mff-chip-warn">
+                  {Date.parse(period.startsAt) > Date.now()
+                    ? `Unavailable from ${dates.formatDateTime(period.startsAt)} until ${dates.formatDateTime(period.endsAt)}: ${period.reason}`
+                    : `Unavailable: ${period.reason} until ${dates.formatDateTime(period.endsAt)}`}
+                </span>
+                {canWrite && (
+                  <button type="button" className={BUTTON.secondary} disabled={busy} onClick={() => onCancelPeriod(item, period)}>Cancel</button>
+                )}
+              </div>
+            ))}
             <div className="mff-actions" style={wrapRow}>
               {!canWrite && (
                 <button type="button" className={BUTTON.secondary} aria-label={`View ${item.name}`} onClick={() => onView(item)}>View</button>
@@ -142,6 +154,7 @@ function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, o
                 <>
                   <button type="button" className={BUTTON.secondary} onClick={() => onEdit(item)}>Edit</button>
                   <button type="button" className={BUTTON.secondary} onClick={() => onCopy(item)}>Copy</button>
+                  <button type="button" className={BUTTON.secondary} disabled={busy} onClick={() => onUnavailable(item)}>Make unavailable</button>
                   <button type="button" className={BUTTON.secondary} disabled={busy || item.status === 'in_use'} onClick={() => onStatus(item, 'in_use')}>Check out</button>
                   <button type="button" className={BUTTON.secondary} disabled={busy || item.status === 'retired'} onClick={() => onStatus(item, 'retired')}>Archive</button>
                   <button type="button" className={BUTTON.danger} disabled={busy} onClick={() => onDelete(item)}>Delete</button>

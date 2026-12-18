@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AssetForm from './AssetForm';
 import CloudPicker from './CloudPicker';
 import EquipmentCards from './EquipmentCards';
+import UnavailableDialog, { isUnavailableDraft } from './UnavailableDialog';
 import FileFields from './FileFields';
 import { downloadFile, filesUrl, refusal, uploadFile } from './attachments';
 import { REGISTERS, formValues, statusLabel } from './registers';
@@ -51,6 +52,8 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   const [aside, setAside] = usePageState(`lab.${kind}.aside`, {}, isAside);
   // The item a reader has open.
   const [viewed, setViewed] = usePageState(`lab.${kind}.view`, 0, value => Number.isInteger(value));
+  // The popup for making an item unavailable: null, or { id, values, done }.
+  const [period, setPeriod, closePeriod] = usePageState(`lab.${kind}.unavailable`, null, isUnavailableDraft);
   // Files chosen but not sent yet: { slot: File }. A reload would lose them, so
   // core's silent reload after an update waits while their form is open.
   const [chosen, setChosen] = useState({});
@@ -84,6 +87,13 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   useEffect(() => {
     if (orphaned) closeDraft();
   }, [orphaned, closeDraft]);
+
+  // A kept popup for an item that has since been deleted is dropped.
+  const periodItem = period && items ? items.find(item => item.id === period.id) : null;
+  const periodOrphaned = !!(period && items && !periodItem);
+  useEffect(() => {
+    if (periodOrphaned) closePeriod();
+  }, [periodOrphaned, closePeriod]);
 
   const columns = {};
   for (const field of listed) {
@@ -237,6 +247,16 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     });
   }
 
+  function openUnavailable(item) {
+    if (period && period.id === item.id) return;
+    const start = dates.toIsoDateTime(new Date());
+    setPeriod({ id: item.id, values: { start, end: '', reason: '', note: '' } });
+  }
+
+  function cancelPeriod(item, found) {
+    act(() => api.delete(`/lab/${kind}/${item.id}/unavailable/${found.id}`));
+  }
+
   // Whether the item needs a booking is kept in core's equipment groups.
   function setBooking(item, on) {
     act(() => api.put(`/lab/${kind}/${item.id}/booking-needed`, { on }));
@@ -349,6 +369,19 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
         />
       )}
 
+      {canWrite && periodItem && (
+        <UnavailableDialog
+          // Another item gets a form of its own.
+          key={periodItem.id}
+          coreApi={coreApi}
+          item={periodItem}
+          draft={period}
+          setDraft={setPeriod}
+          onClose={closePeriod}
+          onSaved={load}
+        />
+      )}
+
       {error && <div style={styles.errorText} role="alert">{error}</div>}
       {error && canWrite && items.some(item => item.id === retirable && item.status !== 'retired') && (
         <div style={{ marginBottom: '8px' }}>
@@ -371,6 +404,8 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
           onDelete={remove}
           onDownload={download}
           onBooking={setBooking}
+          onUnavailable={openUnavailable}
+          onCancelPeriod={cancelPeriod}
         />
       ) : (
         <div style={styles.tableBox}>
