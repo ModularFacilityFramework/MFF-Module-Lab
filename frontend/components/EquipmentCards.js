@@ -14,12 +14,13 @@ const mimeOf = (name) => MIME[(/\.[^.]+$/.exec(name) || [''])[0].toLowerCase()] 
 
 // Three cards across on a wide screen, two on a narrower one, one on a phone.
 const grid = { gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))' };
-// The picture is a small thumbnail on the left, a quarter of the card; the text is beside it.
-const row = { display: 'flex', gap: '10px', alignItems: 'flex-start' };
+// The picture is on the left, 40% of the card and as tall as the text block beside it.
+const row = { display: 'flex', gap: '10px', alignItems: 'stretch' };
 const text = { flex: '1 1 0', minWidth: 0 };
-// Core has no picture class: a 4:3 box, empty when there is no picture.
-const frame = { flex: '0 0 25%', width: '25%', aspectRatio: '4 / 3', background: 'var(--surface-alt)', overflow: 'hidden', borderRadius: '6px' };
-const image = { width: '100%', height: '100%', objectFit: 'cover', display: 'block' };
+// Core has no picture class: a box that follows the height of the text, empty when there is
+// no picture. The picture is shown whole inside it, never cut.
+const frame = { flex: '0 0 40%', width: '40%', position: 'relative', minHeight: '100px', background: 'var(--surface-alt)', overflow: 'hidden', borderRadius: '6px' };
+const image = { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'contain', display: 'block' };
 
 // The picture comes through the authenticated file route, so it is fetched and
 // shown from the browser's own copy. No picture, or one that cannot be read,
