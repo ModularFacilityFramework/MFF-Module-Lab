@@ -2,7 +2,6 @@
 // The form lives in the register's page state, so it comes back as it was left.
 // Bookings already inside the period are kept; they are listed after saving.
 import React, { useState } from 'react';
-import * as styles from './styles';
 
 const REASONS = ['Maintenance', 'Training', 'Malfunctioning', 'Calibration', 'Repair', 'Other'];
 const MAX_NOTE = 500;
@@ -14,11 +13,9 @@ const message = (error, fallback) =>
 export const isUnavailableDraft = (saved) =>
   saved === null || !!(saved && typeof saved === 'object' && Number.isInteger(saved.id) && saved.values && typeof saved.values === 'object');
 
-const field = { marginTop: '12px' };
-
 function UnavailableDialog({ coreApi, item, draft, setDraft, onClose, onSaved }) {
   const { api, dates } = coreApi;
-  const { DateTimeInput } = coreApi.ui;
+  const { DateTimeInput, Dialog, HelpTip } = coreApi.ui;
   const { values, done } = draft;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -60,65 +57,78 @@ function UnavailableDialog({ coreApi, item, draft, setDraft, onClose, onSaved })
     }
   }
 
-  return (
-    <div className="mff-dialog-backdrop">
-      <div className="mff-dialog" role="dialog" aria-modal="true" aria-label={`Make ${item.name} unavailable`}>
-        <div className="mff-dialog-head">
-          <strong>{done ? 'Unavailable period saved' : `Make ${item.name} unavailable`}</strong>
+  if (done) {
+    return (
+      <Dialog
+        title="Unavailable period saved"
+        onClose={onClose}
+        width={520}
+        actions={<button type="button" className="mff-btn mff-btn-primary" onClick={onClose}>Close</button>}
+      >
+        <div>
+          {done.length === 1 ? 'This booking is' : 'These bookings are'} inside the period. {done.length === 1 ? 'It was' : 'They were'} kept; contact the {done.length === 1 ? 'person' : 'people'} if needed.
         </div>
-        {done ? (
-          <div className="mff-dialog-body">
-            <div>
-              {done.length === 1 ? 'This booking is' : 'These bookings are'} inside the period. {done.length === 1 ? 'It was' : 'They were'} kept; contact the {done.length === 1 ? 'person' : 'people'} if needed.
-            </div>
-            <ul>
-              {done.map(booking => (
-                <li key={booking.id}>{booking.userName}: {dates.formatDateTime(booking.startsAt)} to {dates.formatDateTime(booking.endsAt)}</li>
-              ))}
-            </ul>
-            <div className="mff-dialog-foot">
-              <button type="button" className="mff-btn mff-btn-primary" onClick={onClose}>Close</button>
-            </div>
-          </div>
-        ) : (
-          <form className="mff-dialog-body" onSubmit={save}>
-            <div>
-              <label htmlFor="lab-unavailable-start" style={styles.fieldLabel}>Start</label>
-              <DateTimeInput id="lab-unavailable-start" value={values.start} style={styles.input} onChange={(value, info) => setDate('start', value, info)} />
-            </div>
-            <div style={field}>
-              <label htmlFor="lab-unavailable-end" style={styles.fieldLabel}>End</label>
-              <DateTimeInput id="lab-unavailable-end" value={values.end} min={values.start || undefined} style={styles.input} onChange={(value, info) => setDate('end', value, info)} />
-            </div>
-            <div style={field}>
-              <label htmlFor="lab-unavailable-reason" style={styles.fieldLabel}>Reason</label>
-              <select id="lab-unavailable-reason" value={values.reason} style={styles.input} onChange={event => set('reason', event.target.value)}>
-                <option value="">Choose a reason</option>
-                {REASONS.map(reason => <option key={reason} value={reason}>{reason}</option>)}
-              </select>
-            </div>
-            <div style={field}>
-              <label htmlFor="lab-unavailable-note" style={styles.fieldLabel}>
-                Note{values.reason === 'Other' ? ' (needed for Other)' : ' (optional)'}
-              </label>
-              <textarea
-                id="lab-unavailable-note"
-                rows={3}
-                maxLength={MAX_NOTE}
-                value={values.note}
-                style={styles.input}
-                onChange={event => set('note', event.target.value)}
-              />
-            </div>
-            {error && <div style={styles.errorText} role="alert">{error}</div>}
-            <div className="mff-dialog-foot" style={{ ...field, display: 'flex', gap: '8px' }}>
-              <button type="submit" className="mff-btn mff-btn-primary" disabled={busy || hasBadDate || incomplete}>{busy ? 'Saving...' : 'Save'}</button>
-              <button type="button" className="mff-btn" onClick={onClose} disabled={busy}>Cancel</button>
-            </div>
-          </form>
-        )}
-      </div>
-    </div>
+        <ul>
+          {done.map(booking => (
+            <li key={booking.id}>{booking.userName}: {dates.formatDateTime(booking.startsAt)} to {dates.formatDateTime(booking.endsAt)}</li>
+          ))}
+        </ul>
+      </Dialog>
+    );
+  }
+
+  return (
+    <Dialog
+      title={`Make ${item.name} unavailable`}
+      onClose={onClose}
+      width={520}
+      actions={(
+        <>
+          <button type="submit" form="lab-unavailable-form" className="mff-btn mff-btn-primary" disabled={busy || hasBadDate || incomplete}>{busy ? 'Saving...' : 'Save'}</button>
+          <button type="button" className="mff-btn" onClick={onClose} disabled={busy}>Cancel</button>
+        </>
+      )}
+    >
+      <form id="lab-unavailable-form" onSubmit={save}>
+        <div className="mff-field">
+          <label htmlFor="lab-unavailable-start" className="mff-label">
+            <HelpTip module="lab" tab="equipment" tipKey="unavailable_start">Start</HelpTip>
+          </label>
+          <DateTimeInput id="lab-unavailable-start" value={values.start} className="mff-input" onChange={(value, info) => setDate('start', value, info)} />
+        </div>
+        <div className="mff-field">
+          <label htmlFor="lab-unavailable-end" className="mff-label">
+            <HelpTip module="lab" tab="equipment" tipKey="unavailable_end">End</HelpTip>
+          </label>
+          <DateTimeInput id="lab-unavailable-end" value={values.end} min={values.start || undefined} className="mff-input" onChange={(value, info) => setDate('end', value, info)} />
+        </div>
+        <div className="mff-field">
+          <label htmlFor="lab-unavailable-reason" className="mff-label">
+            <HelpTip module="lab" tab="equipment" tipKey="unavailable_reason">Reason</HelpTip>
+          </label>
+          <select id="lab-unavailable-reason" value={values.reason} className="mff-input mff-input-block" onChange={event => set('reason', event.target.value)}>
+            <option value="">Choose a reason</option>
+            {REASONS.map(reason => <option key={reason} value={reason}>{reason}</option>)}
+          </select>
+        </div>
+        <div className="mff-field">
+          <label htmlFor="lab-unavailable-note" className="mff-label">
+            <HelpTip module="lab" tab="equipment" tipKey="unavailable_note">
+              Note{values.reason === 'Other' ? ' (needed for Other)' : ' (optional)'}
+            </HelpTip>
+          </label>
+          <textarea
+            id="lab-unavailable-note"
+            rows={3}
+            maxLength={MAX_NOTE}
+            value={values.note}
+            className="mff-input mff-input-block"
+            onChange={event => set('note', event.target.value)}
+          />
+        </div>
+        {error && <div className="mff-error" role="alert">{error}</div>}
+      </form>
+    </Dialog>
   );
 }
 
