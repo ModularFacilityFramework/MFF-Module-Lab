@@ -41,16 +41,12 @@ async function listComputers(coreApi, req) {
 }
 
 // Links the computer to the item, or clears the item's link (machineId null).
-// Fleet refuses a second computer on one item, so another computer already on it is unlinked first.
-async function setComputer(coreApi, req, id, machineId) {
-  if (machineId !== null) {
-    const now = await ask(coreApi, req, 'GET', '/external/by-equipment', { params: { ids: String(id) } });
-    if (!now.ok || !Array.isArray(now.data)) throw refused(now, 'Fleet could not be reached, so the computer was not changed. Try again.');
-    const other = now.data.find((entry) => Number(entry.equipmentId) === Number(id) && Number(entry.machineId) !== machineId);
-    if (other) {
-      const cleared = await ask(coreApi, req, 'PUT', `/external/equipment/${id}/machine`, { body: { machineId: null } });
-      if (!cleared.ok) throw refused(cleared, 'Fleet could not be reached, so the computer was not changed. Try again.');
-    }
+// Fleet refuses a second computer on one item, so the computer that was on it
+// (`previous`, as the form showed it) is unlinked first when another is chosen.
+async function setComputer(coreApi, req, id, machineId, previous) {
+  if (machineId !== null && previous !== null && previous !== machineId) {
+    const cleared = await ask(coreApi, req, 'PUT', `/external/equipment/${id}/machine`, { body: { machineId: null } });
+    if (!cleared.ok) throw refused(cleared, 'Fleet could not be reached, so the computer was not changed. Try again.');
   }
   const result = await ask(coreApi, req, 'PUT', `/external/equipment/${id}/machine`, { body: { machineId } });
   if (!result.ok) throw refused(result, 'Fleet could not be reached, so the computer was not changed. Try again.');

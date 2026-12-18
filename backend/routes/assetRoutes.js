@@ -169,7 +169,9 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
         const machineId = req.body ? req.body.machineId : undefined;
         if (machineId !== null && !(Number.isInteger(machineId) && machineId > 0)) throw fail(400, 'Choose a computer, or none.');
         await withConnection(pool, (conn) => findChild(conn, id));
-        res.json({ id, computer: await setComputer(coreApi, req, id, machineId) });
+        const previous = req.body.previous === undefined ? null : req.body.previous;
+        if (previous !== null && !(Number.isInteger(previous) && previous > 0)) throw fail(400, 'Choose a computer, or none.');
+        res.json({ id, computer: await setComputer(coreApi, req, id, machineId, previous) });
       }));
 
       // Which of core's equipment groups use the item; core holds this, not Lab.

@@ -186,63 +186,103 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     closeDraft();
   }
 
-  // The details first, then the files, which need the item to exist.
+  // The details first (a new item needs its number), then everything else at once:
+  // the groups with the booking flag, the administrators, the computer and the files.
+  // The popup closes when all have answered. A part that fails is named, and the
+  // parts that went through are not sent again if the person saves once more.
   async function save() {
     setBusy(true);
     setFormError('');
     let id = draft.id;
-    let saved = false;
-    let part = '';
     let notDone = '';
+    const failures = [];
+    const sent = {};
+    const part = async (name, work) => {
+      try {
+        await work();
+      } catch (err) {
+        failures.push(`${name} could not be changed: ${message(err, 'It could not be saved.')}`);
+      }
+    };
     try {
-      if (id === null) {
-        id = (await api.post(`/lab/${kind}`, draft.values)).data.id;
-        added.current = id;
-        // The form now edits the new item, so saving again does not add it twice.
-        setDraft(open => (open ? { ...open, id, base: null, start: open.values } : open));
-      } else {
-        await api.put(`/lab/${kind}/${id}`, draft.values);
+      try {
+        if (id === null) {
+          id = (await api.post(`/lab/${kind}`, draft.values)).data.id;
+          added.current = id;
+          // The form now edits the new item, so saving again does not add it twice.
+          setDraft(open => (open ? { ...open, id, base: null, start: open.values } : open));
+        } else if (JSON.stringify(draft.values) !== JSON.stringify(draft.start)) {
+          await api.put(`/lab/${kind}/${id}`, draft.values);
+        }
+      } catch (err) {
+        setFormError(message(err, 'It could not be saved.'));
+        return;
       }
-      saved = true;
+
+      const tasks = [];
       if (register.groups) {
-        const groupsChanged = JSON.stringify(draft.groups || []) !== JSON.stringify(draft.startGroups || []);
+        const groups = draft.groups || [];
+        const groupsChanged = JSON.stringify(groups) !== JSON.stringify(draft.startGroups || []);
+        const bookingChanged = !!draft.booking !== !!draft.startBooking;
         if (groupsChanged) {
-          part = 'the equipment groups';
-          await api.put(`/lab/${kind}/${id}/groups`, { groupIds: draft.groups || [] });
+          tasks.push(part('The equipment groups', async () => {
+            await api.put(`/lab/${kind}/${id}/groups`, { groupIds: groups });
+            sent.startGroups = groups;
+          }));
         }
-        if ((draft.groups || []).length > 0 && (groupsChanged || !!draft.booking !== !!draft.startBooking)) {
-          part = 'whether a booking is required';
-          await api.put(`/lab/${kind}/${id}/booking-needed`, { on: !!draft.booking });
+        // The flag goes after the groups: a group must use the item for it to be set.
+        if (groups.length > 0 && (groupsChanged || bookingChanged)) {
+          const chain = groupsChanged ? tasks.pop() : Promise.resolve();
+          tasks.push(chain.then(() => (failures.some(text => text.startsWith('The equipment groups'))
+            ? undefined
+            : part('Whether a booking is required', async () => {
+              await api.put(`/lab/${kind}/${id}/booking-needed`, { on: !!draft.booking });
+              sent.startBooking = !!draft.booking;
+            }))));
         }
-      }
-      if (register.groups && draft.admins && JSON.stringify(draft.admins) !== JSON.stringify(draft.startAdmins || null)) {
-        part = 'the administrators';
-        const result = await api.put(`/lab/${kind}/${id}/admins`, draft.admins);
-        // A computer that is off keeps the old people until it is on again.
-        const waiting = ((result.data.admins && result.data.admins.computers) || []).filter(computer => computer.notDone && computer.notDone.length > 0);
-        if (waiting.length > 0) notDone = `The administrators are saved, but ${waiting.map(computer => computer.name).join(', ')} did not take every change yet (is it off?).`;
-      }
-      if (register.groups && (draft.computer || null) !== (draft.startComputer || null)) {
-        part = 'the computer';
-        await api.put(`/lab/${kind}/${id}/computer`, { machineId: draft.computer || null });
+        if (draft.admins && JSON.stringify(draft.admins) !== JSON.stringify(draft.startAdmins || null)) {
+          tasks.push(part('The administrators', async () => {
+            const result = await api.put(`/lab/${kind}/${id}/admins`, draft.admins);
+            sent.startAdmins = draft.admins;
+            // A computer that is off keeps the old people until it is on again.
+            const waiting = ((result.data.admins && result.data.admins.computers) || []).filter(computer => computer.notDone && computer.notDone.length > 0);
+            if (waiting.length > 0) notDone = `The administrators are saved, but ${waiting.map(computer => computer.name).join(', ')} did not take every change yet (is it off?).`;
+          }));
+        }
+        // Only when the Computer row was changed.
+        if ((draft.computer || null) !== (draft.startComputer || null)) {
+          tasks.push(part('The computer', async () => {
+            await api.put(`/lab/${kind}/${id}/computer`, { machineId: draft.computer || null, previous: draft.startComputer || null });
+            sent.startComputer = draft.computer || null;
+          }));
+        }
       }
       for (const { slot, label } of files) {
-        part = `the ${label} file`;
         if (chosen[slot]) {
-          await uploadFile(api, id, slot, chosen[slot]);
-          setChosen(({ [slot]: sent, ...rest }) => rest);
+          tasks.push(part(`The ${label} file`, async () => {
+            await uploadFile(api, id, slot, chosen[slot]);
+            setChosen(({ [slot]: done, ...rest }) => rest);
+          }));
         } else if (removed[slot]) {
-          await api.delete(filesUrl(id, slot));
+          tasks.push(part(`The ${label} file`, async () => {
+            await api.delete(filesUrl(id, slot));
+            markRemoval(slot, false);
+          }));
         }
       }
-      resetForm();
-      closeDraft();
-      await load();
-      if (notDone && mounted.current) setError(notDone);
-    } catch (err) {
-      const why = message(err, 'It could not be saved.');
-      if (saved) await load();
-      if (mounted.current) setFormError(saved ? `The details were saved, but ${part} could not be changed: ${why}` : why);
+      await Promise.all(tasks);
+
+      if (failures.length === 0) {
+        resetForm();
+        closeDraft();
+        // The list is read again in the background; the popup does not wait for it.
+        load().then(() => { if (notDone && mounted.current) setError(notDone); });
+      } else {
+        // What went through is not asked again; the popup stays open for the rest.
+        setDraft(open => (open ? { ...open, ...sent, start: open.values } : open));
+        load();
+        if (mounted.current) setFormError(`The details were saved, but ${failures.join(' ')}`);
+      }
     } finally {
       if (mounted.current) setBusy(false);
     }
