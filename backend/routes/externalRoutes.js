@@ -1,7 +1,8 @@
 // The calls core and other modules make through coreApi.callModule. They give the
 // little that is needed to name a piece of equipment, and change nothing.
-//   GET /external/equipment      -> [{ id, name, serial_number, status }]
-//   GET /external/equipment/:id  -> { id, name, serial_number, status }
+//   GET /external/equipment      -> [{ id, name, serial_number, status, roomId }]
+//   GET /external/equipment/:id  -> { id, name, serial_number, status, roomId }
+// roomId is the number of the item's room in core's list of rooms, or null.
 // id is the item's lab_assets id. Retired equipment is listed too: the caller
 // decides what to do with it. A user's own direct call needs the Equipment page
 // and shows only what that user may see; core lets a declared calling module
@@ -10,7 +11,7 @@ const express = require('express');
 const { withConnection, handle, fail } = require('../lib/db');
 const { visibleIds, onlyVisible } = require('../lib/equipmentGroups');
 
-const SELECT = `SELECT a.id, a.name, e.serial_number, a.status
+const SELECT = `SELECT a.id, a.name, e.serial_number, a.status, e.room_id AS roomId
   FROM lab_assets a JOIN lab_equipment e ON e.asset_id = a.id
   WHERE a.asset_type = 'equipment'`;
 
