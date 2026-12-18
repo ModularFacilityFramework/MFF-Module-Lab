@@ -1,5 +1,5 @@
 // Adding a chemical (four steps), editing one, adding a bottle and editing a
-// bottle. The whole form is the tab's page state (`draft`), so it survives
+// bottle, in core's popup. The whole form is the tab's page state (`draft`), so it survives
 // leaving the page and reloading.
 import React, { useEffect, useRef, useState } from 'react';
 import ChemicalSearch from './ChemicalSearch';
@@ -32,6 +32,7 @@ export function Hazards({ list }) {
 // update(change): change(draft) => draft. onSaved(): saved, reload and close.
 function ChemicalForm({ coreApi, draft, update, onSaved, onCancel, onDeleteBottle, title, warning }) {
   const { api, dates } = coreApi;
+  const { Dialog } = coreApi.ui;
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -166,9 +167,22 @@ function ChemicalForm({ coreApi, draft, update, onSaved, onCancel, onDeleteBottl
   );
   const cancel = <button type="button" className="mff-btn" onClick={onCancel} disabled={busy}>Cancel</button>;
 
+  // The buttons at the bottom of the popup. Save sends the form of the step.
+  const actions = step === 1 ? cancel : (
+    <>
+      {draft.mode === 'editBottle' && (
+        <button type="button" className="mff-btn mff-btn-danger" disabled={busy} onClick={() => onDeleteBottle(draft.instanceId)}>Delete bottle</button>
+      )}
+      {back}
+      <button type="submit" form="lab-chemical-form" className="mff-btn mff-btn-primary" disabled={busy || hasBadDate}>
+        {!last ? 'Next →' : busy ? 'Saving...' : draft.mode === 'add' || draft.mode === 'edit' ? 'Save chemical' : 'Save bottle'}
+      </button>
+      {cancel}
+    </>
+  );
+
   return (
-    <div className="mff-box" role="group" aria-label={title}>
-      <div className="mff-box-head"><div className="mff-box-title">{title}</div></div>
+    <Dialog title={title} onClose={() => { if (!busy) onCancel(); }} width={860} actions={actions}>
       {warning && <div className="mff-warning">{warning}</div>}
       {steps.length > 1 && (
         <div style={stepLine}>
@@ -191,12 +205,11 @@ function ChemicalForm({ coreApi, draft, update, onSaved, onCancel, onDeleteBottl
             onBarcode={takeBarcode}
             onSkip={() => goTo(2)}
           />
-          <div className="mff-toolbar">{cancel}</div>
         </>
       )}
 
       {step !== 1 && (
-        <form onSubmit={submit} noValidate>
+        <form id="lab-chemical-form" onSubmit={submit} noValidate>
           {step === 2 && (
             <>
               {(draft.messages || []).map(text => <div key={text} className="mff-warning">{text}</div>)}
@@ -245,20 +258,9 @@ function ChemicalForm({ coreApi, draft, update, onSaved, onCancel, onDeleteBottl
               )}
             </div>
           )}
-
-          <div className="mff-toolbar">
-            {back}
-            <button type="submit" className="mff-btn mff-btn-primary" disabled={busy || hasBadDate}>
-              {!last ? 'Next →' : busy ? 'Saving...' : draft.mode === 'add' || draft.mode === 'edit' ? 'Save chemical' : 'Save bottle'}
-            </button>
-            {cancel}
-            {draft.mode === 'editBottle' && (
-              <button type="button" className="mff-btn mff-btn-danger" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => onDeleteBottle(draft.instanceId)}>Delete bottle</button>
-            )}
-          </div>
         </form>
       )}
-    </div>
+    </Dialog>
   );
 }
 

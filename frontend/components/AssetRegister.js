@@ -125,7 +125,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   // Every word typed must be on the card.
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matching = useMemo(() => {
-    if (!items || !register.cards || words.length === 0) return items || [];
+    if (!items || words.length === 0) return items || [];
     return items.filter(item => {
       const text = cardText(register, dates, item);
       return words.every(word => text.includes(word));
@@ -339,28 +339,22 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
 
   return (
     <div>
-      {(canWrite || register.cards) && (
-        <div className="mff-toolbar">
-          {canWrite && <button type="button" className="mff-btn mff-btn-primary" onClick={() => openForm(null)}>+ {register.addLabel}</button>}
-          {register.cards && (
-            <>
-              <label htmlFor={`lab-${kind}-search`} className="mff-label">
-                <HelpTip module="lab" tab={register.page} tipKey="search">Search</HelpTip>
-              </label>
-              <input
-                id={`lab-${kind}-search`}
-                type="search"
-                className="mff-input"
-                style={{ minWidth: '260px' }}
-                placeholder="Name, serial number, group, any text on a card"
-                value={search}
-                onChange={event => setSearch(event.target.value)}
-              />
-              {search !== '' && <button type="button" className="mff-btn" onClick={() => setSearch('')}>Clear</button>}
-            </>
-          )}
-        </div>
-      )}
+      <div className="mff-toolbar">
+        {canWrite && <button type="button" className="mff-btn mff-btn-primary" onClick={() => openForm(null)}>+ {register.addLabel}</button>}
+        <label htmlFor={`lab-${kind}-search`} className="mff-label">
+          <HelpTip module="lab" tab={register.page} tipKey="search">Search</HelpTip>
+        </label>
+        <input
+          id={`lab-${kind}-search`}
+          type="search"
+          className="mff-input"
+          style={{ minWidth: '260px' }}
+          placeholder={register.cards ? 'Name, serial number, group, any text on a card' : 'Name, barcode, maker, any text in a row'}
+          value={search}
+          onChange={event => setSearch(event.target.value)}
+        />
+        {search !== '' && <button type="button" className="mff-btn" onClick={() => setSearch('')}>Clear</button>}
+      </div>
 
       {viewing && (
         <div className="mff-box" role="group" aria-label={viewing.name}>
