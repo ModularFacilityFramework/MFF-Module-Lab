@@ -13,6 +13,10 @@ import { REGISTERS, formValues, statusLabel } from './registers';
 const message = (error, fallback) =>
   (error && error.response && error.response.data && error.response.data.error) || fallback;
 
+// The picture on a card is 4:3; it is kept at most this many pixels wide.
+const PICTURE_ASPECT = 4 / 3;
+const PICTURE_WIDTH = 800;
+
 const SORT_TYPES = { number: 'number', date: 'date' };
 const GONE = 'That item no longer exists.';
 
@@ -45,7 +49,7 @@ const isWebAddress = (text) => /^https?:\/\//i.test(text);
 function AssetRegister({ coreApi, kind, canWrite = true }) {
   const register = REGISTERS[kind];
   const { api, usePageState, useSortedRows, dates } = coreApi;
-  const { SortHeader, HelpTip } = coreApi.ui;
+  const { SortHeader, HelpTip, ImageCropper } = coreApi.ui;
   const listed = register.fields.filter(field => field.list !== false);
 
   const [items, setItems] = useState(null);
@@ -72,7 +76,9 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   // Files chosen but not sent yet: { slot: File }. A reload would lose them, so
   // core's silent reload after an update waits while their form is open.
   const [chosen, setChosen] = useState({});
-  coreApi.useHoldReload(canWrite && !!draft && Object.keys(chosen).length > 0, 'A chosen file has not been sent yet. Save or cancel the form.');
+  // The picture being cropped, before it joins the chosen files: null or a File.
+  const [cropping, setCropping] = useState(null);
+  coreApi.useHoldReload(canWrite && !!draft && (Object.keys(chosen).length > 0 || !!cropping), 'A chosen file has not been sent yet. Save or cancel the form.');
   const mounted = useRef(true);
   // An item just added, which the list on screen may not have yet.
   const added = useRef(null);
@@ -208,7 +214,17 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
 
   function chooseFile(slot, file) {
     setFormError(file ? refusal(file, slot) : '');
+    // A picture is cropped first; what is kept is the cropped part, scaled down.
+    if (file && slot === 'picture' && !refusal(file, slot)) {
+      setCropping(file);
+      return;
+    }
     setChosen(({ [slot]: previous, ...rest }) => (file && !refusal(file, slot) ? { ...rest, [slot]: file } : rest));
+  }
+
+  function pictureCropped(blob, name) {
+    setCropping(null);
+    setChosen(rest => ({ ...rest, picture: new File([blob], name, { type: blob.type }) }));
   }
 
   const markRemoval = (slot, mark) =>
@@ -363,7 +379,18 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
         </div>
       )}
 
-      {canWrite && draft && !orphaned && !(editing && draft.browse) && (
+      {canWrite && cropping && (
+        <ImageCropper
+          file={cropping}
+          aspect={PICTURE_ASPECT}
+          maxWidth={PICTURE_WIDTH}
+          maxHeight={Math.round(PICTURE_WIDTH / PICTURE_ASPECT)}
+          onDone={pictureCropped}
+          onCancel={() => setCropping(null)}
+        />
+      )}
+
+      {canWrite && draft && !orphaned && !cropping && !(editing && draft.browse) && (
         <AssetForm
           // A new key for another item, so nothing typed in one form shows in the next.
           key={draft.id === null ? 'new' : draft.id}
