@@ -6,6 +6,7 @@ import AssetForm from './AssetForm';
 import CloudPicker from './CloudPicker';
 import EquipmentCards, { periodText } from './EquipmentCards';
 import UnavailableDialog, { isUnavailableDraft } from './UnavailableDialog';
+import ComputerField from './ComputerField';
 import FileFields from './FileFields';
 import { displayName, downloadFile, filesUrl, refusal, uploadFile } from './attachments';
 import { REGISTERS, formValues, statusLabel } from './registers';
@@ -38,6 +39,7 @@ function cardText(register, dates, item) {
   });
   for (const group of item.groups || []) parts.push(group.name);
   if (item.room) parts.push(item.room.name);
+  if (item.computer) parts.push(item.computer.name);
   if (item.booking && item.booking.needed) parts.push('Booking required');
   for (const period of item.unavailable || []) parts.push(periodText(dates, period), period.note || '');
   for (const file of register.files || []) if (item[file.column]) parts.push(file.label, displayName(item[file.column]));
@@ -130,6 +132,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     JSON.stringify(draft.values) !== JSON.stringify(draft.start) ||
     JSON.stringify(draft.groups || []) !== JSON.stringify(draft.startGroups || []) ||
     !!draft.booking !== !!draft.startBooking ||
+    (draft.computer || null) !== (draft.startComputer || null) ||
     Object.keys(chosen).length > 0 ||
     Object.values(removed).some(Boolean)
   );
@@ -155,12 +158,14 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   // The groups that use an item and whether it must be booked, as the form starts.
   const groupsOf = (item) => (register.groups && item && item.groupIds ? item.groupIds : []);
   const bookingOf = (item) => !!(register.groups && item && item.booking && item.booking.needed);
+  const computerOf = (item) => (register.groups && item && item.computer ? item.computer.id : null);
 
   function openForm(item) {
     const values = formValues(register.fields, item);
     show({
       id: item ? item.id : null, base: item ? item.updated_at : null, start: values, values,
-      groups: groupsOf(item), startGroups: groupsOf(item), booking: bookingOf(item), startBooking: bookingOf(item)
+      groups: groupsOf(item), startGroups: groupsOf(item), booking: bookingOf(item), startBooking: bookingOf(item),
+      computer: computerOf(item), startComputer: computerOf(item)
     });
   }
 
@@ -168,7 +173,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     // A barcode belongs to one item, so a copy starts without it.
     const values = { ...formValues(register.fields, item), name: `${item.name} (Copy)`.slice(0, 255), barcode: '' };
     // A group has one piece of equipment, so a copy starts in no group.
-    show({ id: null, copyOf: `copy-${item.id}`, base: null, start: formValues(register.fields, null), values, groups: [], startGroups: [], booking: false, startBooking: false });
+    show({ id: null, copyOf: `copy-${item.id}`, base: null, start: formValues(register.fields, null), values, groups: [], startGroups: [], booking: false, startBooking: false, computer: null, startComputer: null });
   }
 
   function cancel() {
@@ -203,6 +208,10 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
           part = 'whether a booking is required';
           await api.put(`/lab/${kind}/${id}/booking-needed`, { on: !!draft.booking });
         }
+      }
+      if (register.groups && (draft.computer || null) !== (draft.startComputer || null)) {
+        part = 'the computer';
+        await api.put(`/lab/${kind}/${id}/computer`, { machineId: draft.computer || null });
       }
       for (const { slot, label } of files) {
         part = `the ${label} file`;
@@ -423,6 +432,15 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
                 {(draft.groups || []).length === 0 && <span className="mff-muted"> (choose a group first)</span>}
               </label>
             </div>
+          )}
+          {register.groups && (
+            <ComputerField
+              coreApi={coreApi}
+              value={draft.computer || null}
+              current={editing ? editing.computer : null}
+              disabled={busy || (editing && editing.computerKnown === false)}
+              onChange={machineId => setDraft(open => (open ? { ...open, computer: machineId } : open))}
+            />
           )}
           {files.length > 0 && (
             <FileFields

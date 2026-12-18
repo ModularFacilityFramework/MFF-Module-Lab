@@ -8,6 +8,7 @@ const express = require('express');
 const { clean } = require('../lib/fields');
 const { visibleIds, refuseIfUsed, withGroups, withRooms, setBookingNeeded, setGroups } = require('../lib/equipmentGroups');
 const { withPeriods } = require('../lib/unavailable');
+const { withComputers, listComputers, setComputer } = require('../lib/computers');
 const { withConnection, withTransaction, insert, update, handle, fail, parseId } = require('../lib/db');
 
 const STATUSES = ['available', 'in_use', 'maintenance', 'retired', 'broken'];
@@ -109,7 +110,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       ));
       const visible = isEquipment ? await visibleIds(coreApi, req) : null;
       const shown = Array.from(rows).filter((row) => !visible || visible.has(row.id));
-      res.json(isEquipment ? await withPeriods(coreApi, req, await withGroups(coreApi, await withRooms(coreApi, shown))) : shown);
+      res.json(isEquipment ? await withPeriods(coreApi, req, await withComputers(coreApi, req, await withGroups(coreApi, await withRooms(coreApi, shown)))) : shown);
     }));
 
     router.post(`/${kind}`, writer, handle(async (req, res) => {
@@ -145,6 +146,19 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
         await withConnection(pool, (conn) => findChild(conn, id));
         await setBookingNeeded(coreApi, id, on, req.user);
         res.json({ id, on });
+      }));
+
+      // The Windows computers Fleet offers, and the one linked to an item (Fleet holds the link).
+      router.get('/equipment/computers', writer, handle(async (req, res) => {
+        res.json(await listComputers(coreApi, req));
+      }));
+
+      router.put('/equipment/:id/computer', writer, handle(async (req, res) => {
+        const id = parseId(req.params.id);
+        const machineId = req.body ? req.body.machineId : undefined;
+        if (machineId !== null && !(Number.isInteger(machineId) && machineId > 0)) throw fail(400, 'Choose a computer, or none.');
+        await withConnection(pool, (conn) => findChild(conn, id));
+        res.json({ id, computer: await setComputer(coreApi, req, id, machineId) });
       }));
 
       // Which of core's equipment groups use the item; core holds this, not Lab.
