@@ -1,7 +1,7 @@
 {
   "id": "lab",
   "label": "Lab",
-  "version": "0.1.42",
+  "version": "0.1.43",
   "tablePrefix": "lab_",
   "mountPath": "/lab",
   "accessLevels": true,
@@ -29,10 +29,6 @@
     {
       "key": "consumables",
       "label": "Consumables"
-    },
-    {
-      "key": "it",
-      "label": "IT"
     },
     {
       "key": "resources",

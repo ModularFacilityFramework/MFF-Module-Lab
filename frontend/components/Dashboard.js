@@ -22,7 +22,6 @@ const TABS = [
   { key: 'tools', label: 'Tools', component: ToolsTab, help: { page: 'tools' } },
   { key: 'chemicals', label: 'Chemicals', component: ChemicalsTab, help: { page: 'chemicals' } },
   { key: 'consumables', label: 'Consumables', component: ComingLater, help: { page: 'consumables' } },
-  { key: 'it', label: 'IT', component: ComingLater, help: { page: 'it' } },
   { key: 'resources', label: 'Resources', component: ComingLater, help: { page: 'resources' } }
 ];
 const ALL_KEYS = TABS.map(tab => tab.key);
