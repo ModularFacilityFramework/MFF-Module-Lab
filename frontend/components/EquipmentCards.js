@@ -56,6 +56,23 @@ function Picture({ api, item }) {
   );
 }
 
+// The administrators on a card: first names (and group names), at most four, with the
+// rest counted. The hover has the full list and the computers they also run.
+const FIRST = 4;
+const names = (admins) => [...admins.users.map(user => user.name), ...admins.groups.map(group => group.name)];
+const adminLine = (admins) => {
+  if (!admins) return '';
+  const all = names(admins);
+  if (all.length === 0) return '';
+  const firsts = all.map((name, i) => (i < admins.users.length ? name.split(' ')[0] : name));
+  return firsts.length > FIRST ? `${firsts.slice(0, FIRST).join(', ')} +${firsts.length - FIRST}` : firsts.join(', ');
+};
+const adminHover = (admins) => {
+  const lines = [...admins.users.map(user => user.name), ...admins.groups.map(group => `${group.name} (group)`)];
+  if (admins.computers && admins.computers.length > 0) lines.push(`Also administrators of ${admins.computers.map(computer => computer.name).join(', ')}`);
+  return lines.join('\n');
+};
+
 // The words of an unavailable period, on the card and in the search.
 export const periodText = (dates, period) => (Date.parse(period.startsAt) > Date.now()
   ? `Unavailable from ${dates.formatDateTime(period.startsAt)} until ${dates.formatDateTime(period.endsAt)}: ${period.reason}`
@@ -116,6 +133,11 @@ function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, o
               <div style={text}>
                 <div className="mff-card-title">{item.name}</div>
                 {item.room && <div className="mff-meta" style={{ overflowWrap: 'anywhere' }}>Room: {item.room.name}</div>}
+                {adminLine(item.admins) && (
+                  <div className="mff-meta" style={{ overflowWrap: 'anywhere' }} title={adminHover(item.admins)}>
+                    Administrators: {adminLine(item.admins)}
+                  </div>
+                )}
                 {item.computer && <div className="mff-meta" style={{ overflowWrap: 'anywhere' }}>Computer: {item.computer.name}</div>}
                 {(item.serial_number || item.manufacturer) && (
                   <div className="mff-meta" style={{ overflowWrap: 'anywhere' }}>

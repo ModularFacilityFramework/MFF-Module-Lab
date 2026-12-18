@@ -6,7 +6,7 @@
 // core's equipment groups (lib/equipmentGroups.js).
 const express = require('express');
 const { clean } = require('../lib/fields');
-const { visibleIds, refuseIfUsed, withGroups, withRooms, setBookingNeeded, setGroups } = require('../lib/equipmentGroups');
+const { visibleIds, refuseIfUsed, withGroups, withRooms, withAdmins, setBookingNeeded, setGroups, setAdmins } = require('../lib/equipmentGroups');
 const { withPeriods } = require('../lib/unavailable');
 const { withComputers, listComputers, setComputer } = require('../lib/computers');
 const { withConnection, withTransaction, insert, update, handle, fail, parseId } = require('../lib/db');
@@ -110,7 +110,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       ));
       const visible = isEquipment ? await visibleIds(coreApi, req) : null;
       const shown = Array.from(rows).filter((row) => !visible || visible.has(row.id));
-      res.json(isEquipment ? await withPeriods(coreApi, req, await withComputers(coreApi, req, await withGroups(coreApi, await withRooms(coreApi, shown)))) : shown);
+      res.json(isEquipment ? await withPeriods(coreApi, req, await withComputers(coreApi, req, await withAdmins(coreApi, await withGroups(coreApi, await withRooms(coreApi, shown))))) : shown);
     }));
 
     router.post(`/${kind}`, writer, handle(async (req, res) => {
@@ -146,6 +146,17 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
         await withConnection(pool, (conn) => findChild(conn, id));
         await setBookingNeeded(coreApi, id, on, req.user);
         res.json({ id, on });
+      }));
+
+      // The administrators of the item: people and groups, which core keeps.
+      router.put('/equipment/:id/admins', writer, handle(async (req, res) => {
+        const id = parseId(req.params.id);
+        const { userIds, groupIds } = req.body || {};
+        const whole = (list) => Array.isArray(list) && list.every((value) => Number.isInteger(value) && value > 0);
+        if (!whole(userIds) || !whole(groupIds)) throw fail(400, 'Say which people and groups administer this item.');
+        await withConnection(pool, (conn) => findChild(conn, id));
+        const result = await setAdmins(coreApi, id, [...new Set(userIds)], [...new Set(groupIds)], req.user);
+        res.json({ id, admins: result });
       }));
 
       // The Windows computers Fleet offers, and the one linked to an item (Fleet holds the link).

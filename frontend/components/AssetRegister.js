@@ -40,6 +40,7 @@ function cardText(register, dates, item) {
   for (const group of item.groups || []) parts.push(group.name);
   if (item.room) parts.push(item.room.name);
   if (item.computer) parts.push(item.computer.name);
+  if (item.admins) parts.push(...item.admins.users.map(user => user.name), ...item.admins.groups.map(group => group.name));
   if (item.booking && item.booking.needed) parts.push('Booking required');
   for (const period of item.unavailable || []) parts.push(periodText(dates, period), period.note || '');
   for (const file of register.files || []) if (item[file.column]) parts.push(file.label, displayName(item[file.column]));
@@ -52,7 +53,7 @@ const isWebAddress = (text) => /^https?:\/\//i.test(text);
 function AssetRegister({ coreApi, kind, canWrite = true }) {
   const register = REGISTERS[kind];
   const { api, usePageState, useSortedRows, dates } = coreApi;
-  const { SortHeader, HelpTip, ImageCropper, SearchBox, EquipmentGroupBoxes } = coreApi.ui;
+  const { SortHeader, HelpTip, ImageCropper, SearchBox, EquipmentGroupBoxes, EquipmentAdminBoxes } = coreApi.ui;
   const listed = register.fields.filter(field => field.list !== false);
 
   const [items, setItems] = useState(null);
@@ -133,6 +134,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     JSON.stringify(draft.groups || []) !== JSON.stringify(draft.startGroups || []) ||
     !!draft.booking !== !!draft.startBooking ||
     (draft.computer || null) !== (draft.startComputer || null) ||
+    JSON.stringify(draft.admins || null) !== JSON.stringify(draft.startAdmins || null) ||
     Object.keys(chosen).length > 0 ||
     Object.values(removed).some(Boolean)
   );
@@ -158,6 +160,8 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   // The groups that use an item and whether it must be booked, as the form starts.
   const groupsOf = (item) => (register.groups && item && item.groupIds ? item.groupIds : []);
   const bookingOf = (item) => !!(register.groups && item && item.booking && item.booking.needed);
+  // null when core could not say who administers the item: the section is then left out.
+  const adminsOf = (item) => (register.groups ? (item && item.admins ? { userIds: item.admins.userIds, groupIds: item.admins.groupIds } : item ? null : { userIds: [], groupIds: [] }) : null);
   const computerOf = (item) => (register.groups && item && item.computer ? item.computer.id : null);
 
   function openForm(item) {
@@ -165,7 +169,8 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     show({
       id: item ? item.id : null, base: item ? item.updated_at : null, start: values, values,
       groups: groupsOf(item), startGroups: groupsOf(item), booking: bookingOf(item), startBooking: bookingOf(item),
-      computer: computerOf(item), startComputer: computerOf(item)
+      computer: computerOf(item), startComputer: computerOf(item),
+      admins: adminsOf(item), startAdmins: adminsOf(item)
     });
   }
 
@@ -173,7 +178,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     // A barcode belongs to one item, so a copy starts without it.
     const values = { ...formValues(register.fields, item), name: `${item.name} (Copy)`.slice(0, 255), barcode: '' };
     // A group has one piece of equipment, so a copy starts in no group.
-    show({ id: null, copyOf: `copy-${item.id}`, base: null, start: formValues(register.fields, null), values, groups: [], startGroups: [], booking: false, startBooking: false, computer: null, startComputer: null });
+    show({ id: null, copyOf: `copy-${item.id}`, base: null, start: formValues(register.fields, null), values, groups: [], startGroups: [], booking: false, startBooking: false, computer: null, startComputer: null, admins: adminsOf(null), startAdmins: adminsOf(null) });
   }
 
   function cancel() {
@@ -188,6 +193,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     let id = draft.id;
     let saved = false;
     let part = '';
+    let notDone = '';
     try {
       if (id === null) {
         id = (await api.post(`/lab/${kind}`, draft.values)).data.id;
@@ -209,6 +215,13 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
           await api.put(`/lab/${kind}/${id}/booking-needed`, { on: !!draft.booking });
         }
       }
+      if (register.groups && draft.admins && JSON.stringify(draft.admins) !== JSON.stringify(draft.startAdmins || null)) {
+        part = 'the administrators';
+        const result = await api.put(`/lab/${kind}/${id}/admins`, draft.admins);
+        // A computer that is off keeps the old people until it is on again.
+        const waiting = ((result.data.admins && result.data.admins.computers) || []).filter(computer => computer.notDone && computer.notDone.length > 0);
+        if (waiting.length > 0) notDone = `The administrators are saved, but ${waiting.map(computer => computer.name).join(', ')} did not take every change yet (is it off?).`;
+      }
       if (register.groups && (draft.computer || null) !== (draft.startComputer || null)) {
         part = 'the computer';
         await api.put(`/lab/${kind}/${id}/computer`, { machineId: draft.computer || null });
@@ -225,6 +238,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
       resetForm();
       closeDraft();
       await load();
+      if (notDone && mounted.current) setError(notDone);
     } catch (err) {
       const why = message(err, 'It could not be saved.');
       if (saved) await load();
@@ -431,6 +445,18 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
                 {' '}<HelpTip module="lab" tab={register.page} tipKey="booking_needed">Booking required</HelpTip>
                 {(draft.groups || []).length === 0 && <span className="mff-muted"> (choose a group first)</span>}
               </label>
+            </div>
+          )}
+          {register.groups && draft.admins && (
+            <div style={{ marginTop: '12px' }}>
+              <div className="mff-label">
+                <HelpTip module="lab" tab={register.page} tipKey="admins">Administrators</HelpTip>
+              </div>
+              <EquipmentAdminBoxes
+                value={draft.admins}
+                disabled={busy}
+                onChange={value => setDraft(open => (open ? { ...open, admins: { userIds: value.userIds, groupIds: value.groupIds } } : open))}
+              />
             </div>
           )}
           {register.groups && (

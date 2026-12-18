@@ -105,4 +105,35 @@ async function withRooms(coreApi, rows) {
   });
 }
 
-module.exports = { visibleIds, onlyVisible, refuseIfUsed, withGroups, withRooms, setBookingNeeded, setGroups };
+// Each item with `admins`: { users, groups, computers (the attached Windows computers),
+// userIds, groupIds }, or null when core cannot say. Core keeps the one list.
+async function withAdmins(coreApi, rows) {
+  let failed = false;
+  return Promise.all(rows.map(async (row) => {
+    try {
+      const found = await coreApi.equipment.adminsOf(row.id);
+      return {
+        ...row,
+        admins: { ...found, userIds: found.users.map((user) => user.id), groupIds: found.groups.map((group) => group.id) }
+      };
+    } catch (err) {
+      if (!failed) console.error('[lab] could not read the administrators of the items:', err.message);
+      failed = true;
+      return { ...row, admins: null };
+    }
+  }));
+}
+
+// Makes exactly these people and groups the administrators of the item. Core
+// refuses with a plain message (400, 403, 409); that is passed on.
+async function setAdmins(coreApi, id, userIds, groupIds, user) {
+  try {
+    return await coreApi.equipment.setAdmins(id, { userIds, groupIds }, user);
+  } catch (err) {
+    if ([400, 403, 404, 409].includes(err.status)) throw fail(err.status, err.message);
+    console.error('[lab] could not set the administrators of an item:', err.message);
+    throw fail(503, 'The administrators of this item could not be changed. Try again.');
+  }
+}
+
+module.exports = { withAdmins, setAdmins, visibleIds, onlyVisible, refuseIfUsed, withGroups, withRooms, setBookingNeeded, setGroups };
