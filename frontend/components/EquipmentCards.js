@@ -6,16 +6,19 @@ import { displayName, filesUrl } from './attachments';
 import { statusLabel } from './registers';
 
 // The extra class of each kind of core button and chip.
-const BUTTON = { secondary: 'mff-btn', danger: 'mff-btn mff-btn-danger' };
+const BUTTON = { secondary: 'mff-btn mff-btn-small', danger: 'mff-btn mff-btn-small mff-btn-danger' };
 const CHIP = { available: 'mff-chip mff-chip-ok', in_use: 'mff-chip mff-chip-info', maintenance: 'mff-chip mff-chip-warn', retired: 'mff-chip mff-chip-muted', broken: 'mff-chip mff-chip-danger' };
 
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 const mimeOf = (name) => MIME[(/\.[^.]+$/.exec(name) || [''])[0].toLowerCase()] || 'application/octet-stream';
 
 // Three cards across on a wide screen, two on a narrower one, one on a phone.
-const grid = { gridTemplateColumns: 'repeat(auto-fill, minmax(max(300px, 30%), 1fr))' };
+const grid = { gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))' };
+// The picture is a small thumbnail on the left, a quarter of the card; the text is beside it.
+const row = { display: 'flex', gap: '10px', alignItems: 'flex-start' };
+const text = { flex: '1 1 0', minWidth: 0 };
 // Core has no picture class: a 4:3 box, empty when there is no picture.
-const frame = { width: '100%', aspectRatio: '4 / 3', background: 'var(--surface-alt)', overflow: 'hidden', borderRadius: '6px', marginBottom: '8px' };
+const frame = { flex: '0 0 25%', width: '25%', aspectRatio: '4 / 3', background: 'var(--surface-alt)', overflow: 'hidden', borderRadius: '6px' };
 const image = { width: '100%', height: '100%', objectFit: 'cover', display: 'block' };
 
 // The picture comes through the authenticated file route, so it is fetched and
@@ -51,6 +54,11 @@ function Picture({ api, item }) {
     </div>
   );
 }
+
+// The words of an unavailable period, on the card and in the search.
+export const periodText = (dates, period) => (Date.parse(period.startsAt) > Date.now()
+  ? `Unavailable from ${dates.formatDateTime(period.startsAt)} until ${dates.formatDateTime(period.endsAt)}: ${period.reason}`
+  : `Unavailable: ${period.reason} until ${dates.formatDateTime(period.endsAt)}`);
 
 // The order of the cards: which detail, and which way. Core keeps the choice.
 function Order({ table, options }) {
@@ -102,70 +110,75 @@ function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, o
       <div className="mff-grid" style={grid}>
         {table.rows.map(item => (
           <div key={item.id} className="mff-box" role="group" aria-label={item.name}>
-            <Picture api={api} item={item} />
-            <div className="mff-box-head">
-              <div className="mff-box-title" style={{ overflowWrap: 'anywhere' }}>{item.name}</div>
-              <span className={CHIP[item.status] || 'mff-chip'}>{statusLabel(item.status)}</span>
-            </div>
-            {item.groups && item.groups.length > 0 && (
-              <div className="mff-toolbar" aria-label="Equipment groups">
-                {item.groups.map(group => <span key={group.id} className="mff-chip mff-chip-outline">{group.name}</span>)}
-              </div>
-            )}
-            {item.booking && (
-              <div className="mff-toolbar">
-                {canWrite && item.booking.grouped && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={item.booking.needed}
-                      disabled={busy}
-                      onChange={event => onBooking(item, event.target.checked)}
-                    />
-                    {' '}<HelpTip module="lab" tab="equipment" tipKey="booking_needed">Booking required</HelpTip>
-                  </label>
+            <div style={row}>
+              <Picture api={api} item={item} />
+              <div style={text}>
+                <div className="mff-box-head">
+                  <div className="mff-box-title" style={{ overflowWrap: 'anywhere' }}>{item.name}</div>
+                  <span className={CHIP[item.status] || 'mff-chip'}>{statusLabel(item.status)}</span>
+                </div>
+                {(item.serial_number || item.manufacturer) && (
+                  <div className="mff-meta" style={{ overflowWrap: 'anywhere' }}>
+                    {[item.serial_number && `Serial ${item.serial_number}`, item.manufacturer].filter(Boolean).join(' · ')}
+                  </div>
                 )}
-                {canWrite && !item.booking.grouped && <span className="mff-muted">Not in an equipment group</span>}
-                {!canWrite && item.booking.needed && <span className="mff-chip mff-chip-info">Booking required</span>}
-              </div>
-            )}
-            {item.unavailable && item.unavailable.map(period => (
-              <div key={period.id} className="mff-toolbar">
-                <span className="mff-chip mff-chip-warn">
-                  {Date.parse(period.startsAt) > Date.now()
-                    ? `Unavailable from ${dates.formatDateTime(period.startsAt)} until ${dates.formatDateTime(period.endsAt)}: ${period.reason}`
-                    : `Unavailable: ${period.reason} until ${dates.formatDateTime(period.endsAt)}`}
-                </span>
-                {canWrite && (
-                  <button type="button" className={BUTTON.secondary} disabled={busy} onClick={() => onCancelPeriod(item, period)}>Cancel</button>
+                {item.groups && item.groups.length > 0 && (
+                  <div className="mff-toolbar" aria-label="Equipment groups">
+                    {item.groups.map(group => <span key={group.id} className="mff-chip mff-chip-outline">{group.name}</span>)}
+                  </div>
                 )}
+                {item.booking && (
+                  <div className="mff-toolbar">
+                    {canWrite && item.booking.grouped && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={item.booking.needed}
+                          disabled={busy}
+                          onChange={event => onBooking(item, event.target.checked)}
+                        />
+                        {' '}<HelpTip module="lab" tab="equipment" tipKey="booking_needed">Booking required</HelpTip>
+                      </label>
+                    )}
+                    {canWrite && !item.booking.grouped && <span className="mff-muted">Not in an equipment group</span>}
+                    {!canWrite && item.booking.needed && <span className="mff-chip mff-chip-info">Booking required</span>}
+                  </div>
+                )}
+                {item.unavailable && item.unavailable.map(period => (
+                  <div key={period.id} className="mff-toolbar">
+                    <span className="mff-chip mff-chip-warn">{periodText(dates, period)}</span>
+                    {canWrite && (
+                      <button type="button" className={BUTTON.secondary} disabled={busy} onClick={() => onCancelPeriod(item, period)}>Cancel</button>
+                    )}
+                  </div>
+                ))}
+                <div className="mff-toolbar">
+                  {!canWrite && (
+                    <button type="button" className={BUTTON.secondary} aria-label={`View ${item.name}`} onClick={() => onView(item)}>View</button>
+                  )}
+                  {canWrite && (
+                    <>
+                      <button type="button" className={BUTTON.secondary} onClick={() => onEdit(item)}>Edit</button>
+                      <button type="button" className={BUTTON.secondary} onClick={() => onCopy(item)}>Copy</button>
+                      <button type="button" className={BUTTON.secondary} disabled={busy} onClick={() => onUnavailable(item)}>Make unavailable</button>
+                      <button type="button" className={BUTTON.secondary} disabled={busy || item.status === 'in_use'} onClick={() => onStatus(item, 'in_use')}>Check out</button>
+                      <button type="button" className={BUTTON.secondary} disabled={busy || item.status === 'retired'} onClick={() => onStatus(item, 'retired')}>Archive</button>
+                      <button type="button" className={BUTTON.danger} disabled={busy} onClick={() => onDelete(item)}>Delete</button>
+                    </>
+                  )}
+                  {downloads.filter(file => item[file.column]).map(file => (
+                    <button
+                      key={file.slot}
+                      type="button"
+                      className={BUTTON.secondary}
+                      title={displayName(item[file.column])}
+                      onClick={() => onDownload(item, file.slot, item[file.column])}
+                    >
+                      {file.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            ))}
-            <div className="mff-toolbar">
-              {!canWrite && (
-                <button type="button" className={BUTTON.secondary} aria-label={`View ${item.name}`} onClick={() => onView(item)}>View</button>
-              )}
-              {canWrite && (
-                <>
-                  <button type="button" className={BUTTON.secondary} onClick={() => onEdit(item)}>Edit</button>
-                  <button type="button" className={BUTTON.secondary} onClick={() => onCopy(item)}>Copy</button>
-                  <button type="button" className={BUTTON.secondary} disabled={busy} onClick={() => onUnavailable(item)}>Make unavailable</button>
-                  <button type="button" className={BUTTON.secondary} disabled={busy || item.status === 'in_use'} onClick={() => onStatus(item, 'in_use')}>Check out</button>
-                  <button type="button" className={BUTTON.secondary} disabled={busy || item.status === 'retired'} onClick={() => onStatus(item, 'retired')}>Archive</button>
-                  <button type="button" className={BUTTON.danger} disabled={busy} onClick={() => onDelete(item)}>Delete</button>
-                </>
-              )}
-              {downloads.filter(file => item[file.column]).map(file => (
-                <button
-                  key={file.slot}
-                  type="button"
-                  className={BUTTON.secondary}
-                  title={displayName(item[file.column])}
-                  onClick={() => onDownload(item, file.slot, item[file.column])}
-                >
-                  {file.label}
-                </button>
-              ))}
             </div>
           </div>
         ))}

@@ -1,5 +1,5 @@
-// The add / edit form of an asset register. Its values live in the register's page
-// state, so a half-filled form survives leaving the page and reloading.
+// The add / edit form of an asset register, in core's popup. Its values live in the
+// register's page state, so a half-filled form survives leaving the page and reloading.
 import React, { useState } from 'react';
 import { STATUSES } from './registers';
 
@@ -7,8 +7,7 @@ const wide = { gridColumn: '1 / -1' };
 
 // children: more rows of the form, above Save.
 function AssetForm({ coreApi, register, title, values, onChange, onSave, onCancel, saving, error, warning, children }) {
-  const { DateInput } = coreApi.ui;
-  const { HelpTip } = coreApi.ui;
+  const { DateInput, Dialog, HelpTip } = coreApi.ui;
   // Date boxes holding text that is not a date. Saving then would lose what was there.
   const [badDates, setBadDates] = useState({});
   const hasBadDate = Object.values(badDates).some(Boolean);
@@ -57,28 +56,35 @@ function AssetForm({ coreApi, register, title, values, onChange, onSave, onCance
   }
 
   return (
-    <form className="mff-box" onSubmit={submit} aria-label={title}>
-      <div className="mff-box-head"><div className="mff-box-title">{title}</div></div>
-      {warning && <div className="mff-warning">{warning}</div>}
-      <div className="mff-form-grid">
-        {register.fields.map(field => (
-          <div key={field.key} style={field.type === 'notes' ? wide : undefined}>
-            <label htmlFor={`lab-${field.key}`} className="mff-label">
-              <HelpTip module="lab" tab={register.page} tipKey={field.key}>
-                {field.label}{field.required ? ' *' : ''}
-              </HelpTip>
-            </label>
-            {control(field)}
-          </div>
-        ))}
-      </div>
-      {children}
-      {error && <div className="mff-error" role="alert">{error}</div>}
-      <div className="mff-toolbar">
-        <button type="submit" className="mff-btn mff-btn-primary" disabled={saving || hasBadDate}>{saving ? 'Saving...' : 'Save'}</button>
-        <button type="button" className="mff-btn" onClick={onCancel} disabled={saving}>Cancel</button>
-      </div>
-    </form>
+    <Dialog
+      title={title}
+      onClose={onCancel}
+      width={820}
+      actions={(
+        <>
+          <button type="submit" form="lab-asset-form" className="mff-btn mff-btn-primary" disabled={saving || hasBadDate}>{saving ? 'Saving...' : 'Save'}</button>
+          <button type="button" className="mff-btn" onClick={onCancel} disabled={saving}>Cancel</button>
+        </>
+      )}
+    >
+      <form id="lab-asset-form" onSubmit={submit} aria-label={title}>
+        {warning && <div className="mff-warning">{warning}</div>}
+        <div className="mff-form-grid">
+          {register.fields.map(field => (
+            <div key={field.key} style={field.type === 'notes' ? wide : undefined}>
+              <label htmlFor={`lab-${field.key}`} className="mff-label">
+                <HelpTip module="lab" tab={register.page} tipKey={field.key}>
+                  {field.label}{field.required ? ' *' : ''}
+                </HelpTip>
+              </label>
+              {control(field)}
+            </div>
+          ))}
+        </div>
+        {children}
+        {error && <div className="mff-error" role="alert">{error}</div>}
+      </form>
+    </Dialog>
   );
 }
 

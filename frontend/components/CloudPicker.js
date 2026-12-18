@@ -19,7 +19,7 @@ const COLUMNS = {
 function CloudPicker({ coreApi, slot, title, onSelect, onClose, busy, error }) {
   const { api, usePageState, useSortedRows, dates } = coreApi;
   const { SortHeader } = coreApi.ui;
-  const { HelpTip } = coreApi.ui;
+  const { Dialog, HelpTip } = coreApi.ui;
   const [folder, setFolder] = usePageState('lab.equipment.cloudFolder', '', value => typeof value === 'string');
   // { folder, items } or { folder, error }
   const [listing, setListing] = useState(null);
@@ -43,24 +43,29 @@ function CloudPicker({ coreApi, slot, title, onSelect, onClose, busy, error }) {
   const into = (name) => (folder ? `${folder}/${name}` : name);
 
   return (
-    <div className="mff-box" role="group" aria-label={title}>
-      <div className="mff-toolbar">
-        <span className="mff-box-title">
-          <HelpTip module="lab" tab="equipment" tipKey="cloud_browse">{title}</HelpTip>
-        </span>
-        <span className="mff-muted">Cloud files{folder ? ` / ${folder.split('/').join(' / ')}` : ''}</span>
-        <span className="mff-spacer" />
-        {folder !== '' && (
-          <button type="button" className="mff-btn" onClick={() => setFolder(folder.split('/').slice(0, -1).join('/'))}>← Back</button>
-        )}
-        <button type="button" className="mff-btn" onClick={onClose}>Close</button>
+    <Dialog
+      title={title}
+      onClose={onClose}
+      width={820}
+      actions={(
+        <>
+          {folder !== '' && (
+            <button type="button" className="mff-btn" onClick={() => setFolder(folder.split('/').slice(0, -1).join('/'))}>← Back</button>
+          )}
+          <button type="button" className="mff-btn" onClick={onClose}>Close</button>
+        </>
+      )}
+    >
+      <div className="mff-muted">
+        <HelpTip module="lab" tab="equipment" tipKey="cloud_browse">Cloud files</HelpTip>
+        {folder ? ` / ${folder.split('/').join(' / ')}` : ''}
       </div>
       {error && <div className="mff-error" role="alert">{error}</div>}
       {!ready && <div className="mff-loading">Loading...</div>}
       {ready && listing.error && <div className="mff-error" role="alert">{listing.error}</div>}
       {ready && !listing.error && sorted.rows.length === 0 && <div className="mff-empty">No files found in this folder</div>}
       {ready && sorted.rows.length > 0 && (
-        <div className="mff-table-wrap" style={{ maxHeight: '360px', overflowY: 'auto' }}>
+        <div className="mff-table-wrap">
           <table className="mff-table">
             <thead>
               <tr>
@@ -93,7 +98,7 @@ function CloudPicker({ coreApi, slot, title, onSelect, onClose, busy, error }) {
           </table>
         </div>
       )}
-    </div>
+    </Dialog>
   );
 }
 

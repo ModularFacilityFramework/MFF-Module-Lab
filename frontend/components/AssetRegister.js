@@ -1,13 +1,13 @@
-// One asset register: its table (cards for equipment), and the form for adding and editing. With read
+// One asset register: its table (cards for equipment), and the popup for adding and editing. With read
 // access only (canWrite false) an item can be viewed and its files downloaded;
 // the server checks the same.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AssetForm from './AssetForm';
 import CloudPicker from './CloudPicker';
-import EquipmentCards from './EquipmentCards';
+import EquipmentCards, { periodText } from './EquipmentCards';
 import UnavailableDialog, { isUnavailableDraft } from './UnavailableDialog';
 import FileFields from './FileFields';
-import { downloadFile, filesUrl, refusal, uploadFile } from './attachments';
+import { displayName, downloadFile, filesUrl, refusal, uploadFile } from './attachments';
 import { REGISTERS, formValues, statusLabel } from './registers';
 
 const message = (error, fallback) =>
@@ -22,13 +22,30 @@ const isDraft = (saved) => saved === null || !!(saved && saved.values && saved.s
 const formKey = (draft) => (draft.id === null ? draft.copyOf || 'new' : String(draft.id));
 const isAside = (saved) => !!saved && typeof saved === 'object' && Object.values(saved).every(kept => kept && isDraft(kept));
 
+// Everything a card says, as one lowercase text for the search box: the details,
+// the groups, the booking line, the unavailable periods and the file names.
+function cardText(register, dates, item) {
+  const parts = register.fields.map(field => {
+    const value = item[field.key];
+    if (value === null || value === undefined || value === '') return '';
+    if (field.type === 'date') return `${dates.formatDate(value)} ${value}`;
+    if (field.type === 'status') return `${statusLabel(value)} ${value}`;
+    return String(value);
+  });
+  for (const group of item.groups || []) parts.push(group.name);
+  if (item.booking && item.booking.needed) parts.push('Booking required');
+  for (const period of item.unavailable || []) parts.push(periodText(dates, period), period.note || '');
+  for (const file of register.files || []) if (item[file.column]) parts.push(file.label, displayName(item[file.column]));
+  return parts.join(' ').toLowerCase();
+}
+
 // Only a web address becomes a link.
 const isWebAddress = (text) => /^https?:\/\//i.test(text);
 
 function AssetRegister({ coreApi, kind, canWrite = true }) {
   const register = REGISTERS[kind];
   const { api, usePageState, useSortedRows, dates } = coreApi;
-  const { SortHeader } = coreApi.ui;
+  const { SortHeader, HelpTip } = coreApi.ui;
   const listed = register.fields.filter(field => field.list !== false);
 
   const [items, setItems] = useState(null);
@@ -50,6 +67,8 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   const [viewed, setViewed] = usePageState(`lab.${kind}.view`, 0, value => Number.isInteger(value));
   // The popup for making an item unavailable: null, or { id, values, done }.
   const [period, setPeriod, closePeriod] = usePageState(`lab.${kind}.unavailable`, null, isUnavailableDraft);
+  // What is typed in the search box above the cards.
+  const [search, setSearch] = usePageState(`lab.${kind}.search`, '', value => typeof value === 'string');
   // Files chosen but not sent yet: { slot: File }. A reload would lose them, so
   // core's silent reload after an update waits while their form is open.
   const [chosen, setChosen] = useState({});
@@ -97,7 +116,16 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
       type: SORT_TYPES[field.type] || 'text'
     };
   }
-  const sorted = useSortedRows(items || [], columns, { rememberAs: `lab.${kind}.table` });
+  // Every word typed must be on the card.
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matching = useMemo(() => {
+    if (!items || !register.cards || words.length === 0) return items || [];
+    return items.filter(item => {
+      const text = cardText(register, dates, item);
+      return words.every(word => text.includes(word));
+    });
+  }, [items, register, dates, search]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sorted = useSortedRows(matching, columns, { rememberAs: `lab.${kind}.table` });
 
   const removed = (draft && draft.remove) || {};
   const changed = !!draft && (
@@ -295,9 +323,26 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
 
   return (
     <div>
-      {canWrite && (
+      {(canWrite || register.cards) && (
         <div className="mff-toolbar">
-          <button type="button" className="mff-btn mff-btn-primary" onClick={() => openForm(null)}>+ {register.addLabel}</button>
+          {canWrite && <button type="button" className="mff-btn mff-btn-primary" onClick={() => openForm(null)}>+ {register.addLabel}</button>}
+          {register.cards && (
+            <>
+              <label htmlFor={`lab-${kind}-search`} className="mff-label">
+                <HelpTip module="lab" tab={register.page} tipKey="search">Search</HelpTip>
+              </label>
+              <input
+                id={`lab-${kind}-search`}
+                type="search"
+                className="mff-input"
+                style={{ minWidth: '260px' }}
+                placeholder="Name, serial number, group, any text on a card"
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+              />
+              {search !== '' && <button type="button" className="mff-btn" onClick={() => setSearch('')}>Clear</button>}
+            </>
+          )}
         </div>
       )}
 
@@ -318,7 +363,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
         </div>
       )}
 
-      {canWrite && draft && !orphaned && (
+      {canWrite && draft && !orphaned && !(editing && draft.browse) && (
         <AssetForm
           // A new key for another item, so nothing typed in one form shows in the next.
           key={draft.id === null ? 'new' : draft.id}
@@ -328,7 +373,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
           values={draft.values}
           onChange={(key, value) => setDraft(open => (open ? { ...open, values: { ...open.values, [key]: value } } : open))}
           onSave={save}
-          onCancel={cancel}
+          onCancel={() => { if (!busy) cancel(); }}
           saving={busy}
           error={formError}
           warning={staleForm ? 'This item has been changed since you started editing it. Saving replaces those changes with what is in this form.' : ''}
@@ -384,7 +429,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
         </div>
       )}
 
-      {sorted.rows.length === 0 ? <div className="mff-empty">{register.empty}</div> : register.cards ? (
+      {sorted.rows.length === 0 ? <div className="mff-empty">{items.length > 0 ? 'Nothing matches the search.' : register.empty}</div> : register.cards ? (
         <EquipmentCards
           coreApi={coreApi}
           table={sorted}
