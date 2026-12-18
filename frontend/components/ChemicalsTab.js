@@ -5,16 +5,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ChemicalForm, { Hazards } from './ChemicalForm';
 import { CHEMICAL_FIELDS, bottleValues, chemicalValues, isWebAddress, pubchemUrl, storageLabel } from './chemicals';
-import * as styles from './styles';
-
-const NoHelpTip = ({ children }) => children || null;
 
 const errorOf = (err, fallback) => (err && err.response && err.response.data && err.response.data.error) || fallback;
 
-const nameButton = { background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--brand)', fontSize: '13px', textAlign: 'left' };
-const locationBadge = { display: 'inline-block', padding: '1px 6px', border: '1px solid var(--line)', borderRadius: '3px', fontSize: '11px', whiteSpace: 'nowrap', background: 'var(--surface-alt)' };
-const detailCell = { ...styles.cell, background: 'var(--surface-alt)', fontSize: '12px', overflowWrap: 'anywhere' };
-const searchBox = { ...styles.input, width: 'auto', flex: '0 1 280px' };
+const detailCell = { background: 'var(--surface-alt)', overflowWrap: 'anywhere' };
+const searchBox = { flex: '0 1 280px' };
 
 const amount = (bottle) => (bottle && bottle.quantity !== null ? `${Number(bottle.quantity)}${bottle.unit ? ` ${bottle.unit}` : ''}` : '');
 
@@ -59,7 +54,7 @@ function matches(row, text) {
 function ChemicalsTab({ coreApi, canWrite = true }) {
   const { api, usePageState, useSortedRows, dates } = coreApi;
   const { SortHeader } = coreApi.ui;
-  const HelpTip = coreApi.ui.HelpTip || NoHelpTip;
+  const { HelpTip } = coreApi.ui;
   const [chemicals, setChemicals] = useState(null);
   const [error, setError] = useState('');
   const [search, setSearch] = usePageState('lab.chemicals.search', '', value => typeof value === 'string');
@@ -155,8 +150,8 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
 
   if (!chemicals) {
     return error
-      ? <div style={styles.errorText} role="alert">{error}</div>
-      : <div style={styles.mutedText}>Loading...</div>;
+      ? <div className="mff-error" role="alert">{error}</div>
+      : <div className="mff-loading">Loading...</div>;
   }
 
   const record = draft && (draft.mode === 'edit' ? chemical : draft.mode === 'editBottle' ? bottle : null);
@@ -175,7 +170,7 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
     const page = [c.supplier_url, b && b.supplier_url].find(isWebAddress);
     return (
       <tr key={`${row.key}-detail`}>
-        <td colSpan={HEADINGS.length + (canWrite ? 1 : 0)} style={detailCell}>
+        <td colSpan={HEADINGS.length + (canWrite ? 1 : 0)} className="mff-meta" style={detailCell}>
           <div>Storage: {storageLabel(c.storage_condition)}</div>
           {c.molecular_formula && <div>Molecular formula: {c.molecular_formula}</div>}
           {c.smiles && <div>SMILES: {c.smiles}</div>}
@@ -189,11 +184,11 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
               This bottle: {[b.location_detail, b.notes, `added ${dates.formatDate(b.added_at)}${b.added_by_name ? ` by ${b.added_by_name}` : ''}`].filter(Boolean).join(' · ')}
             </div>
           )}
-          <div style={{ ...styles.rowButtons, flexWrap: 'wrap', alignItems: 'center', marginTop: '8px', gap: '12px' }}>
+          <div className="mff-toolbar">
             {page && <a href={page} rel="noreferrer">Supplier page</a>}
             {c.pubchem_cid && <a href={pubchemUrl(c.pubchem_cid)} rel="noreferrer">PubChem</a>}
-            {canWrite && <button type="button" style={styles.secondaryButton} onClick={() => open('edit', c)}>Edit chemical</button>}
-            {canWrite && <button type="button" style={styles.secondaryButton} onClick={() => open('bottle', c)}>+ Add bottle</button>}
+            {canWrite && <button type="button" className="mff-btn" onClick={() => open('edit', c)}>Edit chemical</button>}
+            {canWrite && <button type="button" className="mff-btn" onClick={() => open('bottle', c)}>+ Add bottle</button>}
           </div>
         </td>
       </tr>
@@ -202,13 +197,13 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
 
   return (
     <div>
-      <div style={styles.toolbar}>
-        {canWrite && <button type="button" style={styles.primaryButton} onClick={() => open('add')}>+ Add chemical</button>}
+      <div className="mff-toolbar">
+        {canWrite && <button type="button" className="mff-btn mff-btn-primary" onClick={() => open('add')}>+ Add chemical</button>}
         <input
           type="search"
           aria-label="Search chemicals"
           placeholder="Search by name, CAS, supplier…"
-          style={searchBox}
+          className="mff-input" style={searchBox}
           value={search}
           onChange={event => setSearch(event.target.value)}
         />
@@ -229,17 +224,17 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
         />
       )}
 
-      {error && <div style={styles.errorText} role="alert">{error}</div>}
+      {error && <div className="mff-error" role="alert">{error}</div>}
 
       {sorted.rows.length === 0 ? (
-        <div style={styles.mutedText}>{chemicals.length === 0 ? 'No chemicals yet.' : 'Nothing matches the search.'}</div>
+        <div className="mff-empty">{chemicals.length === 0 ? 'No chemicals yet.' : 'Nothing matches the search.'}</div>
       ) : (
-        <div style={styles.tableBox}>
-          <table style={styles.table}>
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead>
               <tr>
-                {HEADINGS.map(([key, label]) => <SortHeader key={key} table={sorted} column={key} style={styles.headCell}>{label}</SortHeader>)}
-                {canWrite && <th style={styles.headCell}>Actions</th>}
+                {HEADINGS.map(([key, label]) => <SortHeader key={key} table={sorted} column={key}>{label}</SortHeader>)}
+                {canWrite && <th>Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -248,24 +243,24 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
                 const isOpen = shownOpen && shownOpen.key === row.key;
                 return [
                   <tr key={row.key}>
-                    <td style={styles.cell}>
-                      <button type="button" style={nameButton} aria-expanded={!!isOpen} onClick={() => setOpenRow(isOpen ? '' : row.key)}>
+                    <td>
+                      <button type="button" className="mff-btn mff-btn-link" aria-expanded={!!isOpen} onClick={() => setOpenRow(isOpen ? '' : row.key)}>
                         {isOpen ? '▾' : '▸'} {c.short_name}
                       </button>
                     </td>
-                    <td style={styles.cell}>{c.full_name}</td>
-                    <td style={styles.cell}>{c.cas}</td>
-                    <td style={styles.cell}>{b && b.supplier}</td>
-                    <td style={styles.cell}>{b && b.catalog_number}</td>
-                    <td style={styles.cell}>{b && <span style={locationBadge}>{storageLabel(b.location)}</span>}</td>
-                    <td style={styles.cell}>{b && b.lot_number}</td>
-                    <td style={{ ...styles.cell, color: b && b.expiry_date && b.expiry_date < today ? 'var(--status-warn)' : undefined }}>
+                    <td>{c.full_name}</td>
+                    <td>{c.cas}</td>
+                    <td>{b && b.supplier}</td>
+                    <td>{b && b.catalog_number}</td>
+                    <td>{b && <span className="mff-chip mff-chip-outline">{storageLabel(b.location)}</span>}</td>
+                    <td>{b && b.lot_number}</td>
+                    <td className={b && b.expiry_date && b.expiry_date < today ? 'mff-warn-text' : undefined}>
                       {b && b.expiry_date ? dates.formatDate(b.expiry_date) : ''}
                     </td>
-                    <td style={styles.cell}>{amount(b)}</td>
+                    <td>{amount(b)}</td>
                     {canWrite && (
-                      <td style={styles.cell}>
-                        {b && <button type="button" style={styles.secondaryButton} aria-label={`Edit this bottle of ${c.short_name}`} onClick={() => open('editBottle', c, b)}>✏ Edit bottle</button>}
+                      <td>
+                        {b && <button type="button" className="mff-btn" aria-label={`Edit this bottle of ${c.short_name}`} onClick={() => open('editBottle', c, b)}>✏ Edit bottle</button>}
                       </td>
                     )}
                   </tr>,

@@ -49,9 +49,8 @@ async function buildReport(pool) {
   return { light: needs.length ? 'watch' : 'ok', sentence: `Lab has ${list}.`, needs };
 }
 
-// An older core has no daily report.
 function register(coreApi) {
-  if (coreApi.registerDailyReport) coreApi.registerDailyReport(() => buildReport(coreApi.pool), { area: 'people' });
+  coreApi.registerDailyReport(() => buildReport(coreApi.pool), { area: 'people' });
 }
 
 module.exports = { register };

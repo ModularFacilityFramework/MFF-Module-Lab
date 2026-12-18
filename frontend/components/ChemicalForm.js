@@ -5,7 +5,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import ChemicalSearch from './ChemicalSearch';
 import FieldGrid from './FieldGrid';
 import { BOTTLE_FIELDS, CHEMICAL_FIELDS, isWebAddress, pubchemUrl } from './chemicals';
-import * as styles from './styles';
 
 const STEPS = { 1: 'Search', 2: 'Chemical data', 3: 'PubChem', 4: 'Bottle and location' };
 const MODE_STEPS = { add: [1, 2, 3, 4], edit: [2, 3], bottle: [4], editBottle: [4] };
@@ -17,9 +16,7 @@ const FROM_PUBCHEM = {
   ghs_hazards: 'hazards', pubchem_cid: 'PubChem number'
 };
 
-const actions = { display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' };
 const stepLine = { display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '8px', fontSize: '12px' };
-const chip = { display: 'inline-block', margin: '0 6px 6px 0', padding: '2px 6px', border: '1px solid var(--status-warn)', borderRadius: '3px', fontSize: '11px' };
 
 const errorOf = (err, fallback) => (err && err.response && err.response.data && err.response.data.error) || fallback;
 const isEmpty = (value) => (Array.isArray(value) ? value.length === 0 : value === '' || value === null || value === undefined);
@@ -27,7 +24,7 @@ const isEmpty = (value) => (Array.isArray(value) ? value.length === 0 : value ==
 export function Hazards({ list }) {
   return (
     <div>
-      {list.map(hazard => <span key={hazard.code} style={chip} title={hazard.statement}>{hazard.code} {hazard.statement}</span>)}
+      {list.map(hazard => <span key={hazard.code} className="mff-chip mff-chip-warn" title={hazard.statement}>{hazard.code} {hazard.statement}</span>)}
     </div>
   );
 }
@@ -165,14 +162,14 @@ function ChemicalForm({ coreApi, draft, update, onSaved, onCancel, onDeleteBottl
   }
 
   const back = steps.indexOf(step) > 0 && (
-    <button type="button" style={styles.secondaryButton} onClick={() => goTo(steps[steps.indexOf(step) - 1])}>← Back</button>
+    <button type="button" className="mff-btn" onClick={() => goTo(steps[steps.indexOf(step) - 1])}>← Back</button>
   );
-  const cancel = <button type="button" style={styles.secondaryButton} onClick={onCancel} disabled={busy}>Cancel</button>;
+  const cancel = <button type="button" className="mff-btn" onClick={onCancel} disabled={busy}>Cancel</button>;
 
   return (
-    <div style={styles.panel} role="group" aria-label={title}>
-      <div style={styles.panelTitle}>{title}</div>
-      {warning && <div style={styles.warnText}>{warning}</div>}
+    <div className="mff-box" role="group" aria-label={title}>
+      <div className="mff-box-head"><div className="mff-box-title">{title}</div></div>
+      {warning && <div className="mff-warning">{warning}</div>}
       {steps.length > 1 && (
         <div style={stepLine}>
           {steps.map((number, i) => (
@@ -194,7 +191,7 @@ function ChemicalForm({ coreApi, draft, update, onSaved, onCancel, onDeleteBottl
             onBarcode={takeBarcode}
             onSkip={() => goTo(2)}
           />
-          <div style={actions}>{cancel}</div>
+          <div className="mff-toolbar">{cancel}</div>
         </>
       )}
 
@@ -202,7 +199,7 @@ function ChemicalForm({ coreApi, draft, update, onSaved, onCancel, onDeleteBottl
         <form onSubmit={submit} noValidate>
           {step === 2 && (
             <>
-              {(draft.messages || []).map(text => <div key={text} style={styles.warnText}>{text}</div>)}
+              {(draft.messages || []).map(text => <div key={text} className="mff-warning">{text}</div>)}
               {isWebAddress(draft.pageUrl) && <div style={{ fontSize: '13px', marginBottom: '8px' }}><a href={draft.pageUrl} rel="noreferrer">Open the page this came from</a></div>}
               <FieldGrid coreApi={coreApi} idPrefix="lab-chemical" fields={CHEMICAL_FIELDS} values={chemical} sources={draft.sources} onChange={setChemical} />
             </>
@@ -210,8 +207,8 @@ function ChemicalForm({ coreApi, draft, update, onSaved, onCancel, onDeleteBottl
 
           {step === 3 && (
             <div style={{ fontSize: '13px' }}>
-              <div style={actions}>
-                <button type="button" style={styles.secondaryButton} disabled={busy || !chemical.cas.trim()} onClick={fetchPubchem}>Fetch PubChem data</button>
+              <div className="mff-toolbar">
+                <button type="button" className="mff-btn" disabled={busy || !chemical.cas.trim()} onClick={fetchPubchem}>Fetch PubChem data</button>
                 {!chemical.cas.trim() && <span style={{ color: 'var(--ink-muted)' }}>Enter the CAS number under Chemical data first.</span>}
               </div>
               {fetched && <div style={{ margin: '8px 0' }} role="status">{fetched}</div>}
@@ -232,31 +229,31 @@ function ChemicalForm({ coreApi, draft, update, onSaved, onCancel, onDeleteBottl
                 onChange={setInstance}
                 onBadDate={(key, bad) => setBadDates(previous => ({ ...previous, [key]: bad }))}
               />
-              {pastExpiry && <div style={styles.warnText}>⚠ Past date</div>}
+              {pastExpiry && <div className="mff-warning">⚠ Past date</div>}
               {instance.barcode_raw && <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '8px' }}>Scanned barcode: {instance.barcode_raw}</div>}
             </>
           )}
 
-          {error && <div style={styles.errorText} role="alert">{error}</div>}
+          {error && <div className="mff-error" role="alert">{error}</div>}
           {conflict && (
-            <div style={styles.warnText} role="alert">
+            <div className="mff-warning" role="alert">
               {conflict.text}{' '}
               {draft.mode === 'add' && (
-                <button type="button" style={styles.secondaryButton} disabled={busy} onClick={() => send(() => api.post(`/lab/chemicals/${conflict.id}/instances`, instance))}>
+                <button type="button" className="mff-btn" disabled={busy} onClick={() => send(() => api.post(`/lab/chemicals/${conflict.id}/instances`, instance))}>
                   Add this bottle to it instead
                 </button>
               )}
             </div>
           )}
 
-          <div style={actions}>
+          <div className="mff-toolbar">
             {back}
-            <button type="submit" style={styles.primaryButton} disabled={busy || hasBadDate}>
+            <button type="submit" className="mff-btn mff-btn-primary" disabled={busy || hasBadDate}>
               {!last ? 'Next →' : busy ? 'Saving...' : draft.mode === 'add' || draft.mode === 'edit' ? 'Save chemical' : 'Save bottle'}
             </button>
             {cancel}
             {draft.mode === 'editBottle' && (
-              <button type="button" style={{ ...styles.dangerButton, marginLeft: 'auto' }} disabled={busy} onClick={() => onDeleteBottle(draft.instanceId)}>Delete bottle</button>
+              <button type="button" className="mff-btn mff-btn-danger" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => onDeleteBottle(draft.instanceId)}>Delete bottle</button>
             )}
           </div>
         </form>

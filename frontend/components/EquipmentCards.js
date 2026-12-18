@@ -4,10 +4,6 @@
 import React, { useEffect, useState } from 'react';
 import { displayName, filesUrl } from './attachments';
 import { statusLabel } from './registers';
-import * as styles from './styles';
-
-// Core older than v0.1.303 has no help components.
-const NoHelpTip = ({ children }) => children || null;
 
 // The extra class of each kind of core button and chip.
 const BUTTON = { secondary: 'mff-btn', danger: 'mff-btn mff-btn-danger' };
@@ -21,7 +17,6 @@ const grid = { gridTemplateColumns: 'repeat(auto-fill, minmax(max(300px, 30%), 1
 // Core has no picture class: a 4:3 box, empty when there is no picture.
 const frame = { width: '100%', aspectRatio: '4 / 3', background: 'var(--surface-alt)', overflow: 'hidden', borderRadius: '6px', marginBottom: '8px' };
 const image = { width: '100%', height: '100%', objectFit: 'cover', display: 'block' };
-const wrapRow = { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginTop: '8px' };
 
 // The picture comes through the authenticated file route, so it is fetched and
 // shown from the browser's own copy. No picture, or one that cannot be read,
@@ -63,12 +58,12 @@ function Order({ table, options }) {
   const direction = (table.sort && table.sort.direction) || '';
   const choose = (next, way) => table.toggle(next, way);
   return (
-    <div style={styles.toolbar} role="group" aria-label="Order of the equipment">
-      <label htmlFor="lab-equipment-order" style={styles.fieldLabel}>Order by</label>
+    <div className="mff-toolbar" role="group" aria-label="Order of the equipment">
+      <label htmlFor="lab-equipment-order" className="mff-label">Order by</label>
       <select
         id="lab-equipment-order"
         value={column}
-        style={{ ...styles.input, width: 'auto' }}
+        className="mff-input"
         onChange={event => event.target.value && choose(event.target.value, direction || 'asc')}
       >
         <option value="">As listed</option>
@@ -98,7 +93,7 @@ function Order({ table, options }) {
 
 function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, onView, onEdit, onCopy, onStatus, onDelete, onDownload, onBooking, onUnavailable, onCancelPeriod }) {
   const { api, dates } = coreApi;
-  const HelpTip = coreApi.ui.HelpTip || NoHelpTip;
+  const { HelpTip } = coreApi.ui;
   // The picture has its own place on the card, not a download button.
   const downloads = files.filter(file => file.slot !== 'picture');
   return (
@@ -113,12 +108,12 @@ function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, o
               <span className={CHIP[item.status] || 'mff-chip'}>{statusLabel(item.status)}</span>
             </div>
             {item.groups && item.groups.length > 0 && (
-              <div style={wrapRow} aria-label="Equipment groups">
+              <div className="mff-toolbar" aria-label="Equipment groups">
                 {item.groups.map(group => <span key={group.id} className="mff-chip mff-chip-outline">{group.name}</span>)}
               </div>
             )}
             {item.booking && (
-              <div style={wrapRow}>
+              <div className="mff-toolbar">
                 {canWrite && item.booking.grouped && (
                   <label>
                     <input
@@ -135,7 +130,7 @@ function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, o
               </div>
             )}
             {item.unavailable && item.unavailable.map(period => (
-              <div key={period.id} style={wrapRow}>
+              <div key={period.id} className="mff-toolbar">
                 <span className="mff-chip mff-chip-warn">
                   {Date.parse(period.startsAt) > Date.now()
                     ? `Unavailable from ${dates.formatDateTime(period.startsAt)} until ${dates.formatDateTime(period.endsAt)}: ${period.reason}`
@@ -146,7 +141,7 @@ function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, o
                 )}
               </div>
             ))}
-            <div className="mff-actions" style={wrapRow}>
+            <div className="mff-toolbar">
               {!canWrite && (
                 <button type="button" className={BUTTON.secondary} aria-label={`View ${item.name}`} onClick={() => onView(item)}>View</button>
               )}

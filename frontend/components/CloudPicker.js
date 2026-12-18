@@ -1,13 +1,6 @@
 // Browses the server's cloud files folder to pick a file to attach. The folder
 // last open and the sort order are remembered.
 import React, { useEffect, useState } from 'react';
-import * as styles from './styles';
-
-const NoHelpTip = ({ children }) => children || null;
-
-const header = { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '8px' };
-const folderButton = { background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--brand)', fontSize: '13px' };
-const spacer = { marginLeft: 'auto' };
 
 function size(bytes) {
   if (bytes === null || bytes === undefined) return '';
@@ -26,7 +19,7 @@ const COLUMNS = {
 function CloudPicker({ coreApi, slot, title, onSelect, onClose, busy, error }) {
   const { api, usePageState, useSortedRows, dates } = coreApi;
   const { SortHeader } = coreApi.ui;
-  const HelpTip = coreApi.ui.HelpTip || NoHelpTip;
+  const { HelpTip } = coreApi.ui;
   const [folder, setFolder] = usePageState('lab.equipment.cloudFolder', '', value => typeof value === 'string');
   // { folder, items } or { folder, error }
   const [listing, setListing] = useState(null);
@@ -50,48 +43,48 @@ function CloudPicker({ coreApi, slot, title, onSelect, onClose, busy, error }) {
   const into = (name) => (folder ? `${folder}/${name}` : name);
 
   return (
-    <div style={styles.panel} role="group" aria-label={title}>
-      <div style={header}>
-        <span style={{ ...styles.panelTitle, marginBottom: 0 }}>
+    <div className="mff-box" role="group" aria-label={title}>
+      <div className="mff-toolbar">
+        <span className="mff-box-title">
           <HelpTip module="lab" tab="equipment" tipKey="cloud_browse">{title}</HelpTip>
         </span>
-        <span style={{ color: 'var(--ink-muted)', fontSize: '12px' }}>Cloud files{folder ? ` / ${folder.split('/').join(' / ')}` : ''}</span>
-        <span style={spacer} />
+        <span className="mff-muted">Cloud files{folder ? ` / ${folder.split('/').join(' / ')}` : ''}</span>
+        <span className="mff-spacer" />
         {folder !== '' && (
-          <button type="button" style={styles.secondaryButton} onClick={() => setFolder(folder.split('/').slice(0, -1).join('/'))}>← Back</button>
+          <button type="button" className="mff-btn" onClick={() => setFolder(folder.split('/').slice(0, -1).join('/'))}>← Back</button>
         )}
-        <button type="button" style={styles.secondaryButton} onClick={onClose}>Close</button>
+        <button type="button" className="mff-btn" onClick={onClose}>Close</button>
       </div>
-      {error && <div style={styles.errorText} role="alert">{error}</div>}
-      {!ready && <div style={styles.mutedText}>Loading...</div>}
-      {ready && listing.error && <div style={styles.errorText} role="alert">{listing.error}</div>}
-      {ready && !listing.error && sorted.rows.length === 0 && <div style={styles.mutedText}>No files found in this folder</div>}
+      {error && <div className="mff-error" role="alert">{error}</div>}
+      {!ready && <div className="mff-loading">Loading...</div>}
+      {ready && listing.error && <div className="mff-error" role="alert">{listing.error}</div>}
+      {ready && !listing.error && sorted.rows.length === 0 && <div className="mff-empty">No files found in this folder</div>}
       {ready && sorted.rows.length > 0 && (
-        <div style={{ ...styles.tableBox, maxHeight: '360px', overflowY: 'auto' }}>
-          <table style={styles.table}>
+        <div className="mff-table-wrap" style={{ maxHeight: '360px', overflowY: 'auto' }}>
+          <table className="mff-table">
             <thead>
               <tr>
-                <SortHeader table={sorted} column="name" style={styles.headCell}>Name</SortHeader>
-                <SortHeader table={sorted} column="type" style={styles.headCell}>Type</SortHeader>
-                <SortHeader table={sorted} column="size" style={styles.headCell}>Size</SortHeader>
-                <SortHeader table={sorted} column="modified" style={styles.headCell}>Modified</SortHeader>
-                <th style={styles.headCell}>Action</th>
+                <SortHeader table={sorted} column="name">Name</SortHeader>
+                <SortHeader table={sorted} column="type">Type</SortHeader>
+                <SortHeader table={sorted} column="size">Size</SortHeader>
+                <SortHeader table={sorted} column="modified">Modified</SortHeader>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
               {sorted.rows.map(item => (
                 <tr key={item.name}>
-                  <td style={styles.cell}>
+                  <td>
                     {item.type === 'directory'
-                      ? <button type="button" style={folderButton} onClick={() => setFolder(into(item.name))}>📁 {item.name}</button>
+                      ? <button type="button" className="mff-btn mff-btn-link" onClick={() => setFolder(into(item.name))}>📁 {item.name}</button>
                       : <span>📄 {item.name}</span>}
                   </td>
-                  <td style={styles.cell}>{item.type === 'directory' ? 'Folder' : 'File'}</td>
-                  <td style={styles.cell}>{size(item.size)}</td>
-                  <td style={styles.cell}>{dates.formatDateTime(item.modified)}</td>
-                  <td style={styles.cell}>
+                  <td>{item.type === 'directory' ? 'Folder' : 'File'}</td>
+                  <td>{size(item.size)}</td>
+                  <td>{dates.formatDateTime(item.modified)}</td>
+                  <td>
                     {item.type === 'file' && (
-                      <button type="button" style={styles.secondaryButton} disabled={busy} onClick={() => onSelect(into(item.name))}>Select</button>
+                      <button type="button" className="mff-btn" disabled={busy} onClick={() => onSelect(into(item.name))}>Select</button>
                     )}
                   </td>
                 </tr>

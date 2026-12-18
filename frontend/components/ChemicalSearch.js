@@ -3,16 +3,10 @@
 // the results are not.
 import React, { useEffect, useRef, useState } from 'react';
 import { SUPPLIERS, isWebAddress } from './chemicals';
-import * as styles from './styles';
 
-const NoHelpTip = ({ children }) => children || null;
-
-const line = { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '8px' };
-const grow = { ...styles.input, width: 'auto', flex: '1 1 260px' };
-const narrow = { ...styles.input, width: 'auto' };
-const hint = { color: 'var(--ink-muted)', fontSize: '13px', marginBottom: '8px' };
-const resultButton = { display: 'block', width: '100%', textAlign: 'left', padding: '6px 8px', marginBottom: '4px', border: '1px solid var(--line)', borderRadius: '4px', background: 'var(--surface)', color: 'var(--ink)', cursor: 'pointer', fontSize: '13px' };
-const small = { display: 'block', color: 'var(--ink-muted)', fontSize: '11px', overflowWrap: 'anywhere' };
+const grow = { flex: '1 1 260px' };
+const resultButton = { display: 'block', width: '100%', textAlign: 'left', marginBottom: '4px' };
+const small = { display: 'block', overflowWrap: 'anywhere' };
 
 const errorOf = (err, fallback) => (err && err.response && err.response.data && err.response.data.error) || fallback;
 
@@ -20,7 +14,7 @@ const errorOf = (err, fallback) => (err && err.response && err.response.data && 
 // supplier details are known. onBarcode(parsed).
 function ChemicalSearch({ coreApi, typed, onType, onResult, onSupplier, onBarcode, onSkip }) {
   const { api } = coreApi;
-  const HelpTip = coreApi.ui.HelpTip || NoHelpTip;
+  const { HelpTip } = coreApi.ui;
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [note, setNote] = useState(null); // { text, url }
@@ -113,63 +107,63 @@ function ChemicalSearch({ coreApi, typed, onType, onResult, onSupplier, onBarcod
 
   return (
     <div>
-      <div style={hint}>Type a chemical name, CAS number or supplier page address — or scan a barcode, or give a supplier and catalogue number.</div>
+      <div className="mff-hint">Type a chemical name, CAS number or supplier page address — or scan a barcode, or give a supplier and catalogue number.</div>
 
-      <form style={line} onSubmit={event => { event.preventDefault(); search(typed.q || ''); }}>
+      <form className="mff-toolbar" onSubmit={event => { event.preventDefault(); search(typed.q || ''); }}>
         <HelpTip module="lab" tab="chemicals" tipKey="search_lookup"><span>Search</span></HelpTip>
-        <input aria-label="Name, CAS number or page address" type="text" style={grow} placeholder="e.g. MES buffer, 4432-31-9, M3671…" value={typed.q || ''} onChange={e => onType('q', e.target.value)} />
-        <button type="submit" style={styles.primaryButton} disabled={!!busy}>Search</button>
+        <input aria-label="Name, CAS number or page address" type="text" className="mff-input" style={grow} placeholder="e.g. MES buffer, 4432-31-9, M3671…" value={typed.q || ''} onChange={e => onType('q', e.target.value)} />
+        <button type="submit" className="mff-btn mff-btn-primary" disabled={!!busy}>Search</button>
       </form>
 
-      <form style={line} onSubmit={scan}>
+      <form className="mff-toolbar" onSubmit={scan}>
         <HelpTip module="lab" tab="chemicals" tipKey="barcode_scan"><span>Barcode</span></HelpTip>
-        <input aria-label="Barcode" type="text" style={grow} placeholder="Or scan barcode here…" value={typed.code || ''} onChange={e => onType('code', e.target.value)} />
-        <button type="submit" style={styles.secondaryButton} disabled={!!busy}>Scan</button>
+        <input aria-label="Barcode" type="text" className="mff-input" style={grow} placeholder="Or scan barcode here…" value={typed.code || ''} onChange={e => onType('code', e.target.value)} />
+        <button type="submit" className="mff-btn" disabled={!!busy}>Scan</button>
       </form>
 
-      <form style={line} onSubmit={catalogue}>
+      <form className="mff-toolbar" onSubmit={catalogue}>
         <HelpTip module="lab" tab="chemicals" tipKey="supplier_lookup"><span>Supplier catalogue</span></HelpTip>
-        <select aria-label="Supplier to look up" style={narrow} value={typed.supplier || ''} onChange={e => onType('supplier', e.target.value)}>
+        <select aria-label="Supplier to look up" className="mff-input" value={typed.supplier || ''} onChange={e => onType('supplier', e.target.value)}>
           <option value="">Supplier…</option>
           {SUPPLIERS.filter(name => name !== 'Other').map(name => <option key={name} value={name}>{name}</option>)}
         </select>
-        <input aria-label="Catalogue number to look up" type="text" style={narrow} placeholder="Catalogue number" value={typed.catno || ''} onChange={e => onType('catno', e.target.value)} />
-        <button type="submit" style={styles.secondaryButton} disabled={!!busy}>Look up</button>
+        <input aria-label="Catalogue number to look up" type="text" className="mff-input" placeholder="Catalogue number" value={typed.catno || ''} onChange={e => onType('catno', e.target.value)} />
+        <button type="submit" className="mff-btn" disabled={!!busy}>Look up</button>
       </form>
 
-      {busy && <div style={hint} role="status">{busy}</div>}
-      {error && <div style={styles.errorText} role="alert">{error}</div>}
+      {busy && <div className="mff-hint" role="status">{busy}</div>}
+      {error && <div className="mff-error" role="alert">{error}</div>}
       {note && (
-        <div style={styles.warnText} role="status">
+        <div className="mff-warning" role="status">
           {note.text}
           {isWebAddress(note.url) && <> <a href={note.url} rel="noreferrer">Open the supplier’s page</a></>}
         </div>
       )}
 
-      {found && found.web_error && <div style={styles.warnText}>{found.web_error} You can still pick a PubChem name, or paste a supplier page’s address in the search box.</div>}
-      {found && !busy && results.length === 0 && names.length === 0 && <div style={hint}>No results found. Try different terms.</div>}
+      {found && found.web_error && <div className="mff-warning">{found.web_error} You can still pick a PubChem name, or paste a supplier page’s address in the search box.</div>}
+      {found && !busy && results.length === 0 && names.length === 0 && <div className="mff-hint">No results found. Try different terms.</div>}
       {results.length > 0 && (
         <div>
-          <div style={hint}>{results.length} web results — click the best match:</div>
+          <div className="mff-hint">{results.length} web results — click the best match:</div>
           {results.map(result => (
-            <button key={result.url} type="button" style={resultButton} disabled={!!busy} onClick={() => openPage(result.url, result.title)}>
+            <button key={result.url} type="button" className="mff-btn" style={resultButton} disabled={!!busy} onClick={() => openPage(result.url, result.title)}>
               <strong>{result.title}</strong>
-              <span style={small}>{result.url}</span>
-              <span style={small}>{result.snippet}</span>
+              <span className="mff-muted" style={small}>{result.url}</span>
+              <span className="mff-muted" style={small}>{result.snippet}</span>
             </button>
           ))}
         </div>
       )}
       {names.length > 0 && (
-        <div style={line}>
-          <span style={hint}>In PubChem:</span>
+        <div className="mff-toolbar">
+          <span className="mff-hint">In PubChem:</span>
           {names.map(name => (
-            <button key={name} type="button" style={styles.secondaryButton} disabled={!!busy} onClick={() => openName(name)}>{name}</button>
+            <button key={name} type="button" className="mff-btn" disabled={!!busy} onClick={() => openName(name)}>{name}</button>
           ))}
         </div>
       )}
 
-      <button type="button" style={styles.secondaryButton} onClick={onSkip}>Skip and fill manually</button>
+      <button type="button" className="mff-btn" onClick={onSkip}>Skip and fill manually</button>
     </div>
   );
 }

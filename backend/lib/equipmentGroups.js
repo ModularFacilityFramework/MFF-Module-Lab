@@ -1,20 +1,16 @@
 // Core's equipment groups decide who may use an item. Lab asks core two things:
-// which equipment a person may use, and which groups use an item. A core without
-// equipment groups has neither, and Lab then behaves as before.
+// which equipment a person may use, and which groups use an item.
 const { fail } = require('./db');
-
-// These see every item, as does anyone with write on the Equipment page (they
-// manage it). People who can only read it see what their groups give them.
-const SEE_ALL = ['developer', 'administrator', 'facility_manager', 'facility_staff'];
 
 // The ids of the equipment this request may see, or null for all of it. A call a
 // module makes for someone (req.delegatedFrom) is not narrowed here.
 async function visibleIds(coreApi, req) {
-  if (!coreApi.equipment || req.delegatedFrom) return null;
-  if ((req.user.roles || []).some((role) => SEE_ALL.includes(role))) return null;
+  // Staff see every item, as does anyone with write on the Equipment page (they
+  // manage it). People who can only read it see what their groups give them.
+  if (req.delegatedFrom || coreApi.isStaff(req.user)) return null;
   let mine;
   try {
-    if (coreApi.hasPage && await coreApi.hasPage(req.user, 'equipment', { level: 'write' })) return null;
+    if (await coreApi.hasPage(req.user, 'equipment', { level: 'write' })) return null;
     mine = await coreApi.equipment.forUser(req.user);
   } catch (err) {
     console.error('[lab] could not check which equipment a user may use:', err.message);
@@ -36,7 +32,6 @@ const onlyVisible = (coreApi) => async (req, res, next) => {
 
 // Throws, with the reason, when an item must not be deleted.
 async function refuseIfUsed(coreApi, id) {
-  if (!coreApi.equipment) return;
   let groups;
   try {
     groups = await coreApi.equipment.groupsUsing(id);
@@ -56,15 +51,13 @@ async function refuseIfUsed(coreApi, id) {
 // without equipment groups, or one that cannot answer, gives neither: the list is
 // still shown.
 async function withGroups(coreApi, rows) {
-  if (!coreApi.equipment || !coreApi.equipment.groupsUsing) return rows.map((row) => ({ ...row, groups: [] }));
-  const canSet = typeof coreApi.equipment.setBookingNeeded === 'function';
   let failed = false;
   return Promise.all(rows.map(async (row) => {
     try {
       const used = await coreApi.equipment.groupsUsing(row.id);
       const active = used.filter((group) => !group.archived);
-      const booking = canSet ? { grouped: used.length > 0, needed: active.some((group) => group.bookingNeeded === true) } : undefined;
-      return { ...row, groups: active.map((group) => ({ id: group.id, name: group.name })), ...(booking ? { booking } : {}) };
+      const booking = { grouped: used.length > 0, needed: active.some((group) => group.bookingNeeded === true) };
+      return { ...row, groups: active.map((group) => ({ id: group.id, name: group.name })), booking };
     } catch (err) {
       if (!failed) console.error('[lab] could not read the equipment groups of the items:', err.message);
       failed = true;
@@ -75,9 +68,6 @@ async function withGroups(coreApi, rows) {
 
 // Sets whether bookings are required for an item, in every group that uses it.
 async function setBookingNeeded(coreApi, id, on, user) {
-  if (!coreApi.equipment || typeof coreApi.equipment.setBookingNeeded !== 'function') {
-    throw fail(503, 'Needs MFF-core 0.1.394 or later.');
-  }
   try {
     await coreApi.equipment.setBookingNeeded(id, on, user);
   } catch (err) {

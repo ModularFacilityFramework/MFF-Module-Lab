@@ -9,7 +9,6 @@ import UnavailableDialog, { isUnavailableDraft } from './UnavailableDialog';
 import FileFields from './FileFields';
 import { downloadFile, filesUrl, refusal, uploadFile } from './attachments';
 import { REGISTERS, formValues, statusLabel } from './registers';
-import * as styles from './styles';
 
 const message = (error, fallback) =>
   (error && error.response && error.response.data && error.response.data.error) || fallback;
@@ -25,9 +24,6 @@ const isAside = (saved) => !!saved && typeof saved === 'object' && Object.values
 
 // Only a web address becomes a link.
 const isWebAddress = (text) => /^https?:\/\//i.test(text);
-
-// Older core has no way to hold off its reload after an update.
-const noHold = () => {};
 
 function AssetRegister({ coreApi, kind, canWrite = true }) {
   const register = REGISTERS[kind];
@@ -57,8 +53,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   // Files chosen but not sent yet: { slot: File }. A reload would lose them, so
   // core's silent reload after an update waits while their form is open.
   const [chosen, setChosen] = useState({});
-  const useHold = coreApi.useHoldReload || noHold;
-  useHold(canWrite && !!draft && Object.keys(chosen).length > 0, 'A chosen file has not been sent yet. Save or cancel the form.');
+  coreApi.useHoldReload(canWrite && !!draft && Object.keys(chosen).length > 0, 'A chosen file has not been sent yet. Save or cancel the form.');
   const mounted = useRef(true);
   // An item just added, which the list on screen may not have yet.
   const added = useRef(null);
@@ -291,8 +286,8 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
 
   if (!items) {
     return error
-      ? <div style={styles.errorText} role="alert">{error}</div>
-      : <div style={styles.mutedText}>Loading...</div>;
+      ? <div className="mff-error" role="alert">{error}</div>
+      : <div className="mff-loading">Loading...</div>;
   }
 
   const staleForm = editing && draft.base && editing.updated_at !== draft.base;
@@ -301,24 +296,24 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   return (
     <div>
       {canWrite && (
-        <div style={styles.toolbar}>
-          <button type="button" style={styles.primaryButton} onClick={() => openForm(null)}>+ {register.addLabel}</button>
+        <div className="mff-toolbar">
+          <button type="button" className="mff-btn mff-btn-primary" onClick={() => openForm(null)}>+ {register.addLabel}</button>
         </div>
       )}
 
       {viewing && (
-        <div style={styles.panel} role="group" aria-label={viewing.name}>
-          <div style={styles.panelTitle}>{viewing.name}</div>
-          <div style={styles.fieldGrid}>
+        <div className="mff-box" role="group" aria-label={viewing.name}>
+          <div className="mff-box-head"><div className="mff-box-title">{viewing.name}</div></div>
+          <div className="mff-form-grid">
             {register.fields.map(field => (
               <div key={field.key} style={field.type === 'notes' ? { gridColumn: '1 / -1' } : undefined}>
-                <div style={styles.fieldLabel}>{field.label}</div>
+                <div className="mff-label">{field.label}</div>
                 <div style={{ fontSize: '13px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{shown(field, viewing) || '—'}</div>
               </div>
             ))}
           </div>
           <div style={{ marginTop: '12px' }}>
-            <button type="button" style={styles.secondaryButton} onClick={() => setViewed(0)}>Close</button>
+            <button type="button" className="mff-btn" onClick={() => setViewed(0)}>Close</button>
           </div>
         </div>
       )}
@@ -382,14 +377,14 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
         />
       )}
 
-      {error && <div style={styles.errorText} role="alert">{error}</div>}
+      {error && <div className="mff-error" role="alert">{error}</div>}
       {error && canWrite && items.some(item => item.id === retirable && item.status !== 'retired') && (
         <div style={{ marginBottom: '8px' }}>
-          <button type="button" style={styles.secondaryButton} disabled={busy} onClick={() => setStatus(items.find(item => item.id === retirable), 'retired')}>Mark it as retired</button>
+          <button type="button" className="mff-btn" disabled={busy} onClick={() => setStatus(items.find(item => item.id === retirable), 'retired')}>Mark it as retired</button>
         </div>
       )}
 
-      {sorted.rows.length === 0 ? <div style={styles.mutedText}>{register.empty}</div> : register.cards ? (
+      {sorted.rows.length === 0 ? <div className="mff-empty">{register.empty}</div> : register.cards ? (
         <EquipmentCards
           coreApi={coreApi}
           table={sorted}
@@ -408,32 +403,32 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
           onCancelPeriod={cancelPeriod}
         />
       ) : (
-        <div style={styles.tableBox}>
-          <table style={styles.table}>
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead>
               <tr>
                 {listed.map(field => (
-                  <SortHeader key={field.key} table={sorted} column={field.key} style={styles.headCell}>
+                  <SortHeader key={field.key} table={sorted} column={field.key}>
                     {field.column || field.label}
                   </SortHeader>
                 ))}
-                <th style={styles.headCell}>{canWrite ? 'Actions' : 'Details'}</th>
+                <th>{canWrite ? 'Actions' : 'Details'}</th>
               </tr>
             </thead>
             <tbody>
               {sorted.rows.map(item => (
                 <tr key={item.id}>
-                  {listed.map(field => <td key={field.key} style={styles.cell}>{shown(field, item)}</td>)}
-                  <td style={styles.cell}>
+                  {listed.map(field => <td key={field.key}>{shown(field, item)}</td>)}
+                  <td>
                     {!canWrite ? (
-                      <button type="button" style={styles.secondaryButton} aria-label={`View ${item.name}`} onClick={() => setViewed(item.id)}>View</button>
+                      <button type="button" className="mff-btn" aria-label={`View ${item.name}`} onClick={() => setViewed(item.id)}>View</button>
                     ) : (
-                      <div style={styles.rowButtons}>
-                        <button type="button" style={styles.secondaryButton} onClick={() => openForm(item)}>Edit</button>
-                        <button type="button" style={styles.secondaryButton} onClick={() => openCopy(item)}>Copy</button>
+                      <div className="mff-toolbar">
+                        <button type="button" className="mff-btn" onClick={() => openForm(item)}>Edit</button>
+                        <button type="button" className="mff-btn" onClick={() => openCopy(item)}>Copy</button>
                         <button
                           type="button"
-                          style={styles.secondaryButton}
+                          className="mff-btn"
                           disabled={busy || item.status === 'in_use'}
                           onClick={() => setStatus(item, 'in_use')}
                         >
@@ -441,13 +436,13 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
                         </button>
                         <button
                           type="button"
-                          style={styles.secondaryButton}
+                          className="mff-btn"
                           disabled={busy || item.status === 'retired'}
                           onClick={() => setStatus(item, 'retired')}
                         >
                           Archive
                         </button>
-                        <button type="button" style={styles.dangerButton} disabled={busy} onClick={() => remove(item)}>Delete</button>
+                        <button type="button" className="mff-btn mff-btn-danger" disabled={busy} onClick={() => remove(item)}>Delete</button>
                       </div>
                     )}
                   </td>

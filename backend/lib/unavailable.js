@@ -9,7 +9,6 @@ const keyFor = (id) => `lab:${id}`;
 
 // The call to Bookings: its result, or { ok: false, status: 0 } when it cannot be reached.
 async function ask(coreApi, req, method, path, opts) {
-  if (typeof coreApi.callModule !== 'function') return { ok: false, status: 0, error: 'Bookings could not be reached.' };
   return coreApi.callModule(req.headers.authorization, 'bookings', method, path, opts);
 }
 

@@ -17,7 +17,7 @@ function ToolsTab({ coreApi, canWrite }) {
 
   return (
     <div>
-      <TabBar coreApi={coreApi} tabs={TOOL_TABS} current={current} onSelect={setSaved} />
+      <TabBar coreApi={coreApi} tabs={TOOL_TABS} current={current} onSelect={setSaved} sub />
       {/* Each register has its own list, form and sort order. */}
       <AssetRegister key={current.kind} coreApi={coreApi} kind={current.kind} canWrite={canWrite} />
     </div>

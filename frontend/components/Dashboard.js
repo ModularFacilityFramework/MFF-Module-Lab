@@ -27,8 +27,6 @@ const TABS = [
 ];
 const ALL_KEYS = TABS.map(tab => tab.key);
 
-const loadingStyle = { textAlign: 'center', padding: '20px' };
-
 function Dashboard({ coreApi }) {
   const { useModuleAccess, usePageState } = coreApi;
   const access = useModuleAccess('lab');
@@ -36,17 +34,16 @@ function Dashboard({ coreApi }) {
   // Kept per user, so it survives leaving the page and reloading.
   const [activeTab, setActiveTab] = usePageState('lab.main.tab', ALL_KEYS[0], ALL_KEYS);
 
-  if (loading) return <div style={loadingStyle}>Loading...</div>;
+  if (loading) return <div className="mff-loading">Loading...</div>;
 
   const visibleTabs = TABS.filter(tab => (pages || []).includes(tab.key));
   const currentTab = visibleTabs.find(t => t.key === activeTab) || visibleTabs[0];
-  if (!currentTab) return <div style={loadingStyle}>You don&apos;t have access to any tab in this module.</div>;
+  if (!currentTab) return <div className="mff-empty">You don&apos;t have access to any tab in this module.</div>;
   const ActiveComponent = currentTab.component;
-  // Older core has no read-only level.
-  const canWrite = access.canWrite ? !!access.canWrite(currentTab.key) : true;
+  const canWrite = !!access.canWrite(currentTab.key);
 
   return (
-    <div style={{ color: 'var(--ink)' }}>
+    <div>
       <TabBar coreApi={coreApi} tabs={visibleTabs} current={currentTab} onSelect={setActiveTab} />
       <ActiveComponent coreApi={coreApi} canWrite={canWrite} />
     </div>
