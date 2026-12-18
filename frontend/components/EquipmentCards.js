@@ -115,6 +115,7 @@ function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, o
               <Picture api={api} item={item} />
               <div style={text}>
                 <div className="mff-card-title">{item.name}</div>
+                {item.room && <div className="mff-meta" style={{ overflowWrap: 'anywhere' }}>Room: {item.room.name}</div>}
                 {(item.serial_number || item.manufacturer) && (
                   <div className="mff-meta" style={{ overflowWrap: 'anywhere' }}>
                     {[item.serial_number && `Serial ${item.serial_number}`, item.manufacturer].filter(Boolean).join(' · ')}

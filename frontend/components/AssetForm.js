@@ -6,8 +6,8 @@ import { STATUSES } from './registers';
 const wide = { gridColumn: '1 / -1' };
 
 // children: more rows of the form, above Save.
-function AssetForm({ coreApi, register, title, values, onChange, onSave, onCancel, saving, error, warning, children }) {
-  const { DateInput, Dialog, HelpTip } = coreApi.ui;
+function AssetForm({ coreApi, register, roomName, title, values, onChange, onSave, onCancel, saving, error, warning, children }) {
+  const { DateInput, Dialog, HelpTip, RoomPicker } = coreApi.ui;
   // Date boxes holding text that is not a date. Saving then would lose what was there.
   const [badDates, setBadDates] = useState({});
   const hasBadDate = Object.values(badDates).some(Boolean);
@@ -29,6 +29,17 @@ function AssetForm({ coreApi, register, title, values, onChange, onSave, onCance
     const id = `lab-${field.key}`;
     if (field.type === 'date') {
       return <DateInput id={id} value={values[field.key]} className="mff-input mff-input-block" onChange={(value, info) => setDate(field.key, value, info)} />;
+    }
+    if (field.type === 'room') {
+      return (
+        <RoomPicker
+          id={id}
+          label=""
+          value={values[field.key] === '' ? null : Number(values[field.key])}
+          current={roomName}
+          onChange={choice => set(field.key, choice ? String(choice.id) : '')}
+        />
+      );
     }
     if (field.type === 'status') {
       return (

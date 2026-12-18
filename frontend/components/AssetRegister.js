@@ -37,6 +37,7 @@ function cardText(register, dates, item) {
     return String(value);
   });
   for (const group of item.groups || []) parts.push(group.name);
+  if (item.room) parts.push(item.room.name);
   if (item.booking && item.booking.needed) parts.push('Booking required');
   for (const period of item.unavailable || []) parts.push(periodText(dates, period), period.note || '');
   for (const file of register.files || []) if (item[file.column]) parts.push(file.label, displayName(item[file.column]));
@@ -49,7 +50,7 @@ const isWebAddress = (text) => /^https?:\/\//i.test(text);
 function AssetRegister({ coreApi, kind, canWrite = true }) {
   const register = REGISTERS[kind];
   const { api, usePageState, useSortedRows, dates } = coreApi;
-  const { SortHeader, HelpTip, ImageCropper, SearchBox } = coreApi.ui;
+  const { SortHeader, HelpTip, ImageCropper, SearchBox, EquipmentGroupBoxes } = coreApi.ui;
   const listed = register.fields.filter(field => field.list !== false);
 
   const [items, setItems] = useState(null);
@@ -127,6 +128,8 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   const removed = (draft && draft.remove) || {};
   const changed = !!draft && (
     JSON.stringify(draft.values) !== JSON.stringify(draft.start) ||
+    JSON.stringify(draft.groups || []) !== JSON.stringify(draft.startGroups || []) ||
+    !!draft.booking !== !!draft.startBooking ||
     Object.keys(chosen).length > 0 ||
     Object.values(removed).some(Boolean)
   );
@@ -149,15 +152,23 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     setDraft(kept || next);
   }
 
+  // The groups that use an item and whether it must be booked, as the form starts.
+  const groupsOf = (item) => (register.groups && item && item.groupIds ? item.groupIds : []);
+  const bookingOf = (item) => !!(register.groups && item && item.booking && item.booking.needed);
+
   function openForm(item) {
     const values = formValues(register.fields, item);
-    show({ id: item ? item.id : null, base: item ? item.updated_at : null, start: values, values });
+    show({
+      id: item ? item.id : null, base: item ? item.updated_at : null, start: values, values,
+      groups: groupsOf(item), startGroups: groupsOf(item), booking: bookingOf(item), startBooking: bookingOf(item)
+    });
   }
 
   function openCopy(item) {
     // A barcode belongs to one item, so a copy starts without it.
     const values = { ...formValues(register.fields, item), name: `${item.name} (Copy)`.slice(0, 255), barcode: '' };
-    show({ id: null, copyOf: `copy-${item.id}`, base: null, start: formValues(register.fields, null), values });
+    // A group has one piece of equipment, so a copy starts in no group.
+    show({ id: null, copyOf: `copy-${item.id}`, base: null, start: formValues(register.fields, null), values, groups: [], startGroups: [], booking: false, startBooking: false });
   }
 
   function cancel() {
@@ -171,7 +182,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     setFormError('');
     let id = draft.id;
     let saved = false;
-    let slotName = '';
+    let part = '';
     try {
       if (id === null) {
         id = (await api.post(`/lab/${kind}`, draft.values)).data.id;
@@ -182,8 +193,19 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
         await api.put(`/lab/${kind}/${id}`, draft.values);
       }
       saved = true;
+      if (register.groups) {
+        const groupsChanged = JSON.stringify(draft.groups || []) !== JSON.stringify(draft.startGroups || []);
+        if (groupsChanged) {
+          part = 'the equipment groups';
+          await api.put(`/lab/${kind}/${id}/groups`, { groupIds: draft.groups || [] });
+        }
+        if ((draft.groups || []).length > 0 && (groupsChanged || !!draft.booking !== !!draft.startBooking)) {
+          part = 'whether a booking is required';
+          await api.put(`/lab/${kind}/${id}/booking-needed`, { on: !!draft.booking });
+        }
+      }
       for (const { slot, label } of files) {
-        slotName = label;
+        part = `the ${label} file`;
         if (chosen[slot]) {
           await uploadFile(api, id, slot, chosen[slot]);
           setChosen(({ [slot]: sent, ...rest }) => rest);
@@ -197,7 +219,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     } catch (err) {
       const why = message(err, 'It could not be saved.');
       if (saved) await load();
-      if (mounted.current) setFormError(saved ? `The details were saved, but the ${slotName} file was not changed: ${why}` : why);
+      if (mounted.current) setFormError(saved ? `The details were saved, but ${part} was not changed: ${why}` : why);
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -370,6 +392,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
           key={draft.id === null ? 'new' : draft.id}
           coreApi={coreApi}
           register={register}
+          roomName={editing && editing.room ? editing.room.name : undefined}
           title={draft.id === null ? register.addLabel : `Edit ${register.noun}`}
           values={draft.values}
           onChange={(key, value) => setDraft(open => (open ? { ...open, values: { ...open.values, [key]: value } } : open))}
@@ -379,6 +402,28 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
           error={formError}
           warning={staleForm ? 'This item has been changed since you started editing it. Saving replaces those changes with what is in this form.' : ''}
         >
+          {register.groups && (
+            <div style={{ marginTop: '12px' }}>
+              <div className="mff-label">
+                <HelpTip module="lab" tab={register.page} tipKey="groups">Equipment groups that use this item</HelpTip>
+              </div>
+              <EquipmentGroupBoxes
+                value={draft.groups || []}
+                disabled={busy}
+                onChange={ids => setDraft(open => (open ? { ...open, groups: ids } : open))}
+              />
+              <label className="mff-check" style={{ display: 'block', marginTop: '8px' }}>
+                <input
+                  type="checkbox"
+                  checked={!!draft.booking && (draft.groups || []).length > 0}
+                  disabled={busy || (draft.groups || []).length === 0}
+                  onChange={event => setDraft(open => (open ? { ...open, booking: event.target.checked } : open))}
+                />
+                {' '}<HelpTip module="lab" tab={register.page} tipKey="booking_needed">Booking required</HelpTip>
+                {(draft.groups || []).length === 0 && <span className="mff-muted"> (choose a group first)</span>}
+              </label>
+            </div>
+          )}
           {files.length > 0 && (
             <FileFields
               coreApi={coreApi}

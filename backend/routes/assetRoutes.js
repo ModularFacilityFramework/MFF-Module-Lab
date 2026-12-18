@@ -6,7 +6,7 @@
 // core's equipment groups (lib/equipmentGroups.js).
 const express = require('express');
 const { clean } = require('../lib/fields');
-const { visibleIds, refuseIfUsed, withGroups, setBookingNeeded } = require('../lib/equipmentGroups');
+const { visibleIds, refuseIfUsed, withGroups, withRooms, setBookingNeeded, setGroups } = require('../lib/equipmentGroups');
 const { withPeriods } = require('../lib/unavailable');
 const { withConnection, withTransaction, insert, update, handle, fail, parseId } = require('../lib/db');
 
@@ -33,7 +33,7 @@ const KINDS = {
     table: 'lab_equipment',
     page: 'equipment',
     asset: { ...ASSET_SPEC, life_years: { type: 'int', limit: 1000, label: 'Life (years)' } },
-    child: { serial_number: { type: 'text', max: 255, label: 'Serial number' } },
+    child: { serial_number: { type: 'text', max: 255, label: 'Serial number' }, room_id: { type: 'int', label: 'Room' } },
     extraColumns: ['manual_file_path', 'sop_file_path', 'picture_file_path']
   },
   'xray-pucks': { assetType: 'xray_puck', table: 'lab_xray_pucks', page: 'tools', asset: ASSET_SPEC, child: CAPACITY },
@@ -89,6 +89,19 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       return { asset: asset.values, child: child.values };
     }
 
+    // The room must be one of core's rooms.
+    async function checkRoom(child) {
+      if (!isEquipment || child.room_id === undefined || child.room_id === null) return;
+      let room = null;
+      try {
+        room = await coreApi.rooms.item(child.room_id);
+      } catch (err) {
+        console.error('[lab] could not check a room:', err.message);
+        throw fail(503, 'The room could not be checked. Try again.');
+      }
+      if (!room) throw fail(400, 'That room does not exist.');
+    }
+
     router.get(`/${kind}`, guard, handle(async (req, res) => {
       const rows = await withConnection(pool, (conn) => conn.query(
         `SELECT ${columns.join(', ')} FROM lab_assets a JOIN ${def.table} c ON c.asset_id = a.id WHERE a.asset_type = ? ORDER BY a.name, a.id`,
@@ -96,11 +109,12 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       ));
       const visible = isEquipment ? await visibleIds(coreApi, req) : null;
       const shown = Array.from(rows).filter((row) => !visible || visible.has(row.id));
-      res.json(isEquipment ? await withPeriods(coreApi, req, await withGroups(coreApi, shown)) : shown);
+      res.json(isEquipment ? await withPeriods(coreApi, req, await withGroups(coreApi, await withRooms(coreApi, shown))) : shown);
     }));
 
     router.post(`/${kind}`, writer, handle(async (req, res) => {
       const { asset, child } = read(req.body, false);
+      await checkRoom(child);
       const id = await withTransaction(pool, async (conn) => {
         const assetId = await insert(conn, 'lab_assets', { asset_type: def.assetType, ...asset });
         await insert(conn, def.table, { asset_id: assetId, ...child });
@@ -113,6 +127,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
     router.put(`/${kind}/:id`, writer, handle(async (req, res) => {
       const id = parseId(req.params.id);
       const { asset, child } = read(req.body, true);
+      await checkRoom(child);
       await withTransaction(pool, async (conn) => {
         await findChild(conn, id);
         await update(conn, 'lab_assets', asset, 'id', id);
@@ -130,6 +145,19 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
         await withConnection(pool, (conn) => findChild(conn, id));
         await setBookingNeeded(coreApi, id, on, req.user);
         res.json({ id, on });
+      }));
+
+      // Which of core's equipment groups use the item; core holds this, not Lab.
+      router.put('/equipment/:id/groups', writer, handle(async (req, res) => {
+        const id = parseId(req.params.id);
+        const ids = req.body && req.body.groupIds;
+        if (!Array.isArray(ids) || !ids.every((groupId) => Number.isInteger(groupId) && groupId > 0)) throw fail(400, 'Say which groups use this item.');
+        const [name] = await withConnection(pool, async (conn) => {
+          await findChild(conn, id);
+          return (await conn.query('SELECT name FROM lab_assets WHERE id = ?', [id])).map((row) => row.name);
+        });
+        const groups = await setGroups(coreApi, id, [...new Set(ids)], req.user, name);
+        res.json({ id, groups });
       }));
     }
 

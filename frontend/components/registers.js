@@ -14,7 +14,7 @@ export const statusLabel = (value) => {
   return found ? found.label : value;
 };
 
-// type: text (default), number, date, url, status, notes. list: false keeps a
+// type: text (default), number, date, url, status, notes, room. list: false keeps a
 // field out of the table. column is a shorter heading for the table.
 const name = (label) => ({ key: 'name', label, required: true, max: 255 });
 const barcode = { key: 'barcode', label: 'Barcode', max: 100 };
@@ -47,10 +47,14 @@ export const REGISTERS = {
       // The picture on the item's card.
       { slot: 'picture', column: 'picture_file_path', label: 'Picture' }
     ],
-    // Shown as cards, not a table.
+    // Shown as cards, not a table. The groups that use the item and whether it must
+    // be booked are edited in the same popup; core holds them.
     cards: true,
+    groups: true,
     fields: [
       name('Equipment name'),
+      // One of core's rooms: its number is kept.
+      { key: 'room_id', label: 'Room', type: 'room', list: false },
       { key: 'serial_number', label: 'Serial number', max: 255 },
       barcode,
       cost,

@@ -57,11 +57,12 @@ async function withGroups(coreApi, rows) {
       const used = await coreApi.equipment.groupsUsing(row.id);
       const active = used.filter((group) => !group.archived);
       const booking = { grouped: used.length > 0, needed: active.some((group) => group.bookingNeeded === true) };
-      return { ...row, groups: active.map((group) => ({ id: group.id, name: group.name })), booking };
+      // groupIds holds archived groups too, so editing the groups keeps them.
+      return { ...row, groups: active.map((group) => ({ id: group.id, name: group.name })), groupIds: used.map((group) => group.id), booking };
     } catch (err) {
       if (!failed) console.error('[lab] could not read the equipment groups of the items:', err.message);
       failed = true;
-      return { ...row, groups: [] };
+      return { ...row, groups: [], groupIds: [] };
     }
   }));
 }
@@ -77,4 +78,31 @@ async function setBookingNeeded(coreApi, id, on, user) {
   }
 }
 
-module.exports = { visibleIds, onlyVisible, refuseIfUsed, withGroups, setBookingNeeded };
+// Makes exactly these groups use the item. Core refuses, with a plain message, a
+// group that already has another piece of equipment.
+async function setGroups(coreApi, id, groupIds, user, name) {
+  try {
+    return await coreApi.equipment.setGroupsUsing(id, groupIds, user, name);
+  } catch (err) {
+    if ([400, 403, 404, 409].includes(err.status)) throw fail(err.status, err.message);
+    console.error('[lab] could not set the equipment groups of an item:', err.message);
+    throw fail(503, 'The equipment groups of this item could not be changed. Try again.');
+  }
+}
+
+// Each item with `room`: { id, name } from core's rooms, or null when it has none
+// or core cannot say. The id stays on the row either way.
+async function withRooms(coreApi, rows) {
+  let names = null;
+  try {
+    names = new Map((await coreApi.rooms.list()).map((room) => [Number(room.id), room.name]));
+  } catch (err) {
+    console.error('[lab] could not read the rooms:', err.message);
+  }
+  return rows.map((row) => {
+    const name = names && row.room_id !== null && row.room_id !== undefined ? names.get(Number(row.room_id)) : undefined;
+    return { ...row, room: name === undefined ? null : { id: row.room_id, name } };
+  });
+}
+
+module.exports = { visibleIds, onlyVisible, refuseIfUsed, withGroups, withRooms, setBookingNeeded, setGroups };
