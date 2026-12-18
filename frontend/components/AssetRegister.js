@@ -1,7 +1,7 @@
 // One asset register: its table (cards for equipment), and the popup for adding and editing. With read
 // access only (canWrite false) an item can be viewed and its files downloaded;
 // the server checks the same.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AssetForm from './AssetForm';
 import CloudPicker from './CloudPicker';
 import EquipmentCards, { periodText } from './EquipmentCards';
@@ -49,7 +49,7 @@ const isWebAddress = (text) => /^https?:\/\//i.test(text);
 function AssetRegister({ coreApi, kind, canWrite = true }) {
   const register = REGISTERS[kind];
   const { api, usePageState, useSortedRows, dates } = coreApi;
-  const { SortHeader, HelpTip, ImageCropper } = coreApi.ui;
+  const { SortHeader, HelpTip, ImageCropper, SearchBox } = coreApi.ui;
   const listed = register.fields.filter(field => field.list !== false);
 
   const [items, setItems] = useState(null);
@@ -71,8 +71,6 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   const [viewed, setViewed] = usePageState(`lab.${kind}.view`, 0, value => Number.isInteger(value));
   // The popup for making an item unavailable: null, or { id, values, done }.
   const [period, setPeriod, closePeriod] = usePageState(`lab.${kind}.unavailable`, null, isUnavailableDraft);
-  // What is typed in the search box above the cards.
-  const [search, setSearch] = usePageState(`lab.${kind}.search`, '', value => typeof value === 'string');
   // Files chosen but not sent yet: { slot: File }. A reload would lose them, so
   // core's silent reload after an update waits while their form is open.
   const [chosen, setChosen] = useState({});
@@ -122,16 +120,9 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
       type: SORT_TYPES[field.type] || 'text'
     };
   }
-  // Every word typed must be on the card.
-  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const matching = useMemo(() => {
-    if (!items || words.length === 0) return items || [];
-    return items.filter(item => {
-      const text = cardText(register, dates, item);
-      return words.every(word => text.includes(word));
-    });
-  }, [items, register, dates, search]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sorted = useSortedRows(matching, columns, { rememberAs: `lab.${kind}.table` });
+  // Core's search: every word typed must be on the card or in the row. Kept per user.
+  const found = coreApi.useSearchedRows(items || [], { rememberAs: `lab.${kind}`, text: item => cardText(register, dates, item) });
+  const sorted = useSortedRows(found.rows, columns, { rememberAs: `lab.${kind}.table` });
 
   const removed = (draft && draft.remove) || {};
   const changed = !!draft && (
@@ -341,19 +332,8 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     <div>
       <div className="mff-toolbar">
         {canWrite && <button type="button" className="mff-btn mff-btn-primary" onClick={() => openForm(null)}>+ {register.addLabel}</button>}
-        <label htmlFor={`lab-${kind}-search`} className="mff-label">
-          <HelpTip module="lab" tab={register.page} tipKey="search">Search</HelpTip>
-        </label>
-        <input
-          id={`lab-${kind}-search`}
-          type="search"
-          className="mff-input"
-          style={{ minWidth: '260px' }}
-          placeholder={register.cards ? 'Name, serial number, group, any text on a card' : 'Name, barcode, maker, any text in a row'}
-          value={search}
-          onChange={event => setSearch(event.target.value)}
-        />
-        {search !== '' && <button type="button" className="mff-btn" onClick={() => setSearch('')}>Clear</button>}
+        <SearchBox search={found} placeholder={register.cards ? 'Search equipment' : `Search ${register.noun}s`} />
+        <HelpTip module="lab" tab={register.page} tipKey="search" />
       </div>
 
       {viewing && (

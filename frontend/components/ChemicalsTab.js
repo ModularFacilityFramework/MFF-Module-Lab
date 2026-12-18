@@ -2,14 +2,13 @@
 // when its name is clicked. With read access only (canWrite false) nothing can be
 // added or changed, and the details also list what the forms would show; the
 // server checks the same. A chemical is never deleted; a bottle can be.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ChemicalForm, { Hazards } from './ChemicalForm';
 import { CHEMICAL_FIELDS, bottleValues, chemicalValues, isWebAddress, pubchemUrl, storageLabel } from './chemicals';
 
 const errorOf = (err, fallback) => (err && err.response && err.response.data && err.response.data.error) || fallback;
 
 const detailCell = { background: 'var(--surface-alt)', overflowWrap: 'anywhere' };
-const searchBox = { flex: '0 1 280px' };
 
 const amount = (bottle) => (bottle && bottle.quantity !== null ? `${Number(bottle.quantity)}${bottle.unit ? ` ${bottle.unit}` : ''}` : '');
 
@@ -44,20 +43,17 @@ const isAside = (saved) => !!saved && typeof saved === 'object' && Object.values
 const toRows = (chemicals) => chemicals.flatMap(chemical =>
   (chemical.instances.length ? chemical.instances : [null]).map(bottle => ({ key: `${chemical.id}:${bottle ? bottle.id : 0}`, chemical, bottle })));
 
-function matches(row, text) {
-  const needle = text.trim().toLowerCase();
-  if (!needle) return true;
-  return [row.chemical.short_name, row.chemical.full_name, row.chemical.cas, row.bottle && row.bottle.supplier]
-    .some(value => value && value.toLowerCase().includes(needle));
-}
+// What the search looks at in a row: the chemical and its bottle, as shown or in the details.
+const rowText = (row) => [
+  row.chemical.short_name, row.chemical.full_name, row.chemical.cas, row.chemical.molecular_formula, row.chemical.synonyms,
+  row.bottle && [row.bottle.supplier, row.bottle.catalog_number, row.bottle.lot_number, storageLabel(row.bottle.location), row.bottle.location_detail, row.bottle.notes]
+].flat(2).filter(Boolean).join(' ');
 
 function ChemicalsTab({ coreApi, canWrite = true }) {
   const { api, usePageState, useSortedRows, dates } = coreApi;
-  const { SortHeader } = coreApi.ui;
-  const { HelpTip } = coreApi.ui;
+  const { SortHeader, HelpTip, SearchBox } = coreApi.ui;
   const [chemicals, setChemicals] = useState(null);
   const [error, setError] = useState('');
-  const [search, setSearch] = usePageState('lab.chemicals.search', '', value => typeof value === 'string');
   // The row whose chemical is open, as "chemical:bottle".
   const [openRow, setOpenRow] = usePageState('lab.chemicals.open', '', value => typeof value === 'string');
   const [draft, setDraft, closeDraft] = usePageState('lab.chemicals.draft', null, isDraft);
@@ -91,8 +87,9 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
     if (orphaned) closeDraft();
   }, [orphaned, closeDraft]);
 
-  const rows = toRows(chemicals || []).filter(row => matches(row, search));
-  const sorted = useSortedRows(rows, COLUMNS, { rememberAs: 'lab.chemicals.table' });
+  const allRows = useMemo(() => toRows(chemicals || []), [chemicals]);
+  const found = coreApi.useSearchedRows(allRows, { rememberAs: 'lab.chemicals', text: rowText });
+  const sorted = useSortedRows(found.rows, COLUMNS, { rememberAs: 'lab.chemicals.table' });
   const shownOpen = sorted.rows.find(row => row.key === openRow) ||
     sorted.rows.find(row => openRow && row.key.split(':')[0] === openRow.split(':')[0]);
 
@@ -199,14 +196,7 @@ function ChemicalsTab({ coreApi, canWrite = true }) {
     <div>
       <div className="mff-toolbar">
         {canWrite && <button type="button" className="mff-btn mff-btn-primary" onClick={() => open('add')}>+ Add chemical</button>}
-        <input
-          type="search"
-          aria-label="Search chemicals"
-          placeholder="Search by name, CAS, supplier…"
-          className="mff-input" style={searchBox}
-          value={search}
-          onChange={event => setSearch(event.target.value)}
-        />
+        <SearchBox search={found} placeholder="Search chemicals" />
         <HelpTip module="lab" tab="chemicals" tipKey="list_search" />
       </div>
 
