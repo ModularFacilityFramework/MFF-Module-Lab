@@ -114,20 +114,16 @@ function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, o
             <div style={row}>
               <Picture api={api} item={item} />
               <div style={text}>
-                <div className="mff-box-head">
-                  <div className="mff-box-title" style={{ overflowWrap: 'anywhere' }}>{item.name}</div>
-                  <span className={CHIP[item.status] || 'mff-chip'}>{statusLabel(item.status)}</span>
-                </div>
+                <div className="mff-card-title">{item.name}</div>
                 {(item.serial_number || item.manufacturer) && (
                   <div className="mff-meta" style={{ overflowWrap: 'anywhere' }}>
                     {[item.serial_number && `Serial ${item.serial_number}`, item.manufacturer].filter(Boolean).join(' · ')}
                   </div>
                 )}
-                {item.groups && item.groups.length > 0 && (
-                  <div className="mff-toolbar" aria-label="Equipment groups">
-                    {item.groups.map(group => <span key={group.id} className="mff-chip mff-chip-outline">{group.name}</span>)}
-                  </div>
-                )}
+                <div className="mff-toolbar">
+                  <span className={CHIP[item.status] || 'mff-chip'}>{statusLabel(item.status)}</span>
+                  {item.groups && item.groups.map(group => <span key={group.id} className="mff-chip mff-chip-outline" title="Equipment group">{group.name}</span>)}
+                </div>
                 {item.booking && (
                   <div className="mff-toolbar">
                     {canWrite && item.booking.grouped && (
