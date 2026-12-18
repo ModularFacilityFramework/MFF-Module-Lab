@@ -242,7 +242,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     } catch (err) {
       const why = message(err, 'It could not be saved.');
       if (saved) await load();
-      if (mounted.current) setFormError(saved ? `The details were saved, but ${part} was not changed: ${why}` : why);
+      if (mounted.current) setFormError(saved ? `The details were saved, but ${part} could not be changed: ${why}` : why);
     } finally {
       if (mounted.current) setBusy(false);
     }
