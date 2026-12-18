@@ -10,12 +10,16 @@ const { fail } = require('./db');
 
 const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_LISTED = 2000;
-const EXTENSIONS = ['.pdf', '.doc', '.docx', '.txt', '.jpg', '.jpeg', '.png'];
-const TYPES_TEXT = 'PDF, Word, text, JPG and PNG';
+// The manual and the SOP are documents; the picture is an image.
+const DOCUMENT_TYPES = ['.pdf', '.doc', '.docx', '.txt', '.jpg', '.jpeg', '.png'];
+const PICTURE_TYPES = ['.jpg', '.jpeg', '.png', '.webp'];
 
-const allowedName = (name) => EXTENSIONS.includes(path.extname(name).toLowerCase());
+const allowedName = (name, slot) =>
+  (slot === 'picture' ? PICTURE_TYPES : DOCUMENT_TYPES).includes(path.extname(name).toLowerCase());
 
-const wrongType = () => fail(400, `Only ${TYPES_TEXT} files can be attached.`);
+const wrongType = (slot) => (slot === 'picture'
+  ? fail(400, 'Only JPG, PNG and WebP pictures can be used.')
+  : fail(400, 'Only PDF, Word, text, JPG and PNG files can be attached.'));
 const tooLarge = () => fail(413, 'The file is larger than 50 MB.');
 
 function configuredFolder(config, key, what) {
@@ -44,13 +48,13 @@ function storedName(slot, original) {
 }
 
 const downloadName = (stored) => {
-  const match = /^(?:manual|sop)-\d+-[0-9a-f]+--(.+)$/.exec(stored);
+  const match = /^(?:manual|sop|picture)-\d+-[0-9a-f]+--(.+)$/.exec(stored);
   return match ? match[1] : stored;
 };
 
 // Writes data as a new file and returns the name it was given.
 async function save(config, slot, originalName, data) {
-  if (typeof originalName !== 'string' || !allowedName(originalName)) throw wrongType();
+  if (typeof originalName !== 'string' || !allowedName(originalName, slot)) throw wrongType(slot);
   if (!data || data.length === 0) throw fail(400, 'That file is empty.');
   if (data.length > MAX_BYTES) throw tooLarge();
   const folder = storeFolder(config);
@@ -128,7 +132,7 @@ async function cloudResolve(config, relative) {
 }
 
 // The folders and attachable files directly in one cloud folder.
-async function cloudList(config, relative) {
+async function cloudList(config, relative, slot) {
   const { base, real, parts } = await cloudResolve(config, relative);
   let names;
   try {
@@ -146,7 +150,7 @@ async function cloudList(config, relative) {
       const stat = await fs.promises.stat(target);
       if (stat.isDirectory()) {
         items.push({ name, type: 'directory', size: null, modified: stat.mtime.toISOString() });
-      } else if (stat.isFile() && allowedName(name) && allowedName(target)) {
+      } else if (stat.isFile() && allowedName(name, slot) && allowedName(target, slot)) {
         items.push({ name, type: 'file', size: stat.size, modified: stat.mtime.toISOString() });
       }
     } catch {
@@ -159,10 +163,10 @@ async function cloudList(config, relative) {
 }
 
 // The contents and name of a cloud file that may be attached.
-async function cloudRead(config, relative) {
+async function cloudRead(config, relative, slot) {
   const { base, real, parts } = await cloudResolve(config, relative);
   const name = parts[parts.length - 1];
-  if (!name || !allowedName(name) || !allowedName(real)) throw wrongType();
+  if (!name || !allowedName(name, slot) || !allowedName(real, slot)) throw wrongType(slot);
   const { handle, size } = await openRegular(real, () => fail(404, 'That file no longer exists.'));
   try {
     // Where the opened file really is, in case a folder on the way was swapped

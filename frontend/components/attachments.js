@@ -1,12 +1,18 @@
 // Attached files, browser side. The server checks the same rules again.
-export const ACCEPT = '.pdf,.doc,.docx,.txt,.jpg,.jpeg,.png';
+const DOCUMENT_ACCEPT = '.pdf,.doc,.docx,.txt,.jpg,.jpeg,.png';
+const PICTURE_ACCEPT = '.jpg,.jpeg,.png,.webp';
 const MAX_BYTES = 50 * 1024 * 1024;
 
+// The file types a slot takes: the picture is an image, the rest are documents.
+export const acceptFor = (slot) => (slot === 'picture' ? PICTURE_ACCEPT : DOCUMENT_ACCEPT);
+
 // Why a chosen file cannot be attached, or '' when it can.
-export function refusal(file) {
+export function refusal(file, slot) {
   const dot = file.name.lastIndexOf('.');
-  if (dot < 0 || !ACCEPT.split(',').includes(file.name.slice(dot).toLowerCase())) {
-    return 'Only PDF, Word, text, JPG and PNG files can be attached.';
+  if (dot < 0 || !acceptFor(slot).split(',').includes(file.name.slice(dot).toLowerCase())) {
+    return slot === 'picture'
+      ? 'Only JPG, PNG and WebP pictures can be used.'
+      : 'Only PDF, Word, text, JPG and PNG files can be attached.';
   }
   if (file.size === 0) return 'That file is empty.';
   if (file.size > MAX_BYTES) return 'The file is larger than 50 MB.';
@@ -15,7 +21,7 @@ export function refusal(file) {
 
 // The person's own name for a stored file; files from the old app have none.
 export function displayName(stored) {
-  const match = /^(?:manual|sop)-\d+-[0-9a-f]+--(.+)$/.exec(stored || '');
+  const match = /^(?:manual|sop|picture)-\d+-[0-9a-f]+--(.+)$/.exec(stored || '');
   return match ? match[1] : stored || '';
 }
 

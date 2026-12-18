@@ -1,12 +1,13 @@
-// The manual and SOP attached to an item of equipment, and the cloud files they
-// can be copied from. All of it needs the Equipment page. An item's id here is
+// The manual, SOP and picture attached to an item of equipment, and the cloud files
+// they can be copied from. Reading needs the Equipment page; attaching, replacing
+// and removing a file need write access to it. An item's id here is
 // its lab_assets id, as in assetRoutes.js.
 const express = require('express');
 const files = require('../lib/files');
 const { onlyVisible } = require('../lib/equipmentGroups');
 const { withConnection, withTransaction, handle, fail, parseId } = require('../lib/db');
 
-const COLUMNS = { manual: 'manual_file_path', sop: 'sop_file_path' };
+const COLUMNS = { manual: 'manual_file_path', sop: 'sop_file_path', picture: 'picture_file_path' };
 
 function columnFor(slot) {
   if (!Object.prototype.hasOwnProperty.call(COLUMNS, slot)) throw fail(404, 'Not found.');
@@ -18,12 +19,13 @@ function buildRouter(coreApi) {
   const { pool } = coreApi;
   const config = () => coreApi.getModuleConfig();
   const guard = [coreApi.authenticateToken, coreApi.requirePage('equipment')];
-  // The shared folder is listed only to attach a file from it.
+  // Everything that attaches, replaces or removes a file, and the listing of the
+  // shared folder it can be attached from.
   const writer = [coreApi.authenticateToken, coreApi.requirePage('equipment', { level: 'write' })];
 
   async function findEquipment(conn, id, lock = '') {
     const rows = await conn.query(
-      `SELECT c.id, c.manual_file_path, c.sop_file_path FROM lab_assets a JOIN lab_equipment c ON c.asset_id = a.id
+      `SELECT c.id, c.manual_file_path, c.sop_file_path, c.picture_file_path FROM lab_assets a JOIN lab_equipment c ON c.asset_id = a.id
        WHERE a.id = ? AND a.asset_type = 'equipment' ${lock}`,
       [id]
     );
@@ -35,7 +37,7 @@ function buildRouter(coreApi) {
   async function removeUnused(name) {
     if (!name) return;
     const rows = await withConnection(pool, (conn) => conn.query(
-      'SELECT COUNT(*) AS n FROM lab_equipment WHERE manual_file_path = ? OR sop_file_path = ?', [name, name]
+      'SELECT COUNT(*) AS n FROM lab_equipment WHERE manual_file_path = ? OR sop_file_path = ? OR picture_file_path = ?', [name, name, name]
     ));
     if (Number(rows[0].n) === 0) await files.remove(config(), name);
   }
@@ -65,13 +67,14 @@ function buildRouter(coreApi) {
   }
 
   router.get('/equipment/cloud-files', writer, handle(async (req, res) => {
-    res.json(await files.cloudList(config(), req.query.path === undefined ? '' : req.query.path));
+    if (req.query.slot !== undefined) columnFor(req.query.slot);
+    res.json(await files.cloudList(config(), req.query.path === undefined ? '' : req.query.path, req.query.slot));
   }));
 
-  router.post('/equipment/:id/files/:slot/from-cloud', guard, handle(async (req, res) => {
+  router.post('/equipment/:id/files/:slot/from-cloud', writer, handle(async (req, res) => {
     const id = parseId(req.params.id);
     columnFor(req.params.slot);
-    const source = await files.cloudRead(config(), req.body && req.body.path);
+    const source = await files.cloudRead(config(), req.body && req.body.path, req.params.slot);
     res.json(await attach(id, req.params.slot, source.name, source.data));
   }));
 
@@ -85,7 +88,7 @@ function buildRouter(coreApi) {
     });
   }
 
-  router.post('/equipment/:id/files/:slot', guard, body, handle(async (req, res) => {
+  router.post('/equipment/:id/files/:slot', writer, body, handle(async (req, res) => {
     const id = parseId(req.params.id);
     if (!Buffer.isBuffer(req.body)) throw fail(400, 'That file is empty.');
     res.json(await attach(id, req.params.slot, req.query.name, req.body));
@@ -113,7 +116,7 @@ function buildRouter(coreApi) {
     stream.pipe(res);
   }));
 
-  router.delete('/equipment/:id/files/:slot', guard, handle(async (req, res) => {
+  router.delete('/equipment/:id/files/:slot', writer, handle(async (req, res) => {
     const id = parseId(req.params.id);
     await setFile(id, columnFor(req.params.slot), null);
     res.json({ file: null });
@@ -123,6 +126,7 @@ function buildRouter(coreApi) {
   async function removeAll(row) {
     await removeUnused(row.manual_file_path);
     await removeUnused(row.sop_file_path);
+    await removeUnused(row.picture_file_path);
   }
 
   return { router, removeAll };

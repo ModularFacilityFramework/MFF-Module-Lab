@@ -23,7 +23,7 @@ const COLUMNS = {
   modified: { value: item => item.modified, type: 'date' }
 };
 
-function CloudPicker({ coreApi, title, onSelect, onClose, busy, error }) {
+function CloudPicker({ coreApi, slot, title, onSelect, onClose, busy, error }) {
   const { api, usePageState, useSortedRows, dates } = coreApi;
   const { SortHeader } = coreApi.ui;
   const HelpTip = coreApi.ui.HelpTip || NoHelpTip;
@@ -33,7 +33,7 @@ function CloudPicker({ coreApi, title, onSelect, onClose, busy, error }) {
 
   useEffect(() => {
     let current = true;
-    api.get('/lab/equipment/cloud-files', { params: { path: folder } })
+    api.get('/lab/equipment/cloud-files', { params: { path: folder, slot } })
       .then(response => { if (current) setListing({ folder, items: response.data.items }); })
       .catch(err => {
         if (!current) return;
@@ -43,7 +43,7 @@ function CloudPicker({ coreApi, title, onSelect, onClose, busy, error }) {
         else setListing({ folder, error: (response.data && response.data.error) || 'The folder could not be listed.' });
       });
     return () => { current = false; };
-  }, [api, folder, setFolder]);
+  }, [api, folder, slot, setFolder]);
 
   const ready = listing && listing.folder === folder;
   const sorted = useSortedRows((ready && listing.items) || [], COLUMNS, { rememberAs: 'lab.equipment.cloudFiles' });

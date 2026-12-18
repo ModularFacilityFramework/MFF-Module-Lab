@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS lab_equipment (
   serial_number VARCHAR(255) DEFAULT NULL,
   manual_file_path VARCHAR(500) DEFAULT NULL,
   sop_file_path VARCHAR(500) DEFAULT NULL,
+  picture_file_path VARCHAR(500) DEFAULT NULL,
   PRIMARY KEY (id),
   UNIQUE KEY asset_id (asset_id),
   CONSTRAINT lab_equipment_asset_fk FOREIGN KEY (asset_id) REFERENCES lab_assets (id) ON DELETE CASCADE

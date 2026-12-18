@@ -123,7 +123,7 @@ function buildRouter(coreApi) {
   const router = express.Router();
   const { pool } = coreApi;
   const guard = [coreApi.authenticateToken, coreApi.requirePage('chemicals')];
-  // The lookups only fill in the add form.
+  // Every route that changes something, and the lookups that only fill in the add form.
   const writer = [coreApi.authenticateToken, coreApi.requirePage('chemicals', { level: 'write' })];
   const CAS_TAKEN = 'A chemical with this CAS number is already here.';
 
@@ -188,7 +188,7 @@ function buildRouter(coreApi) {
   }));
 
   // A new chemical with its first bottle.
-  router.post('/chemicals', guard, handle(async (req, res) => {
+  router.post('/chemicals', writer, handle(async (req, res) => {
     const chemical = readChemical(req.body, false);
     const instance = read(INSTANCE_SPEC, req.body && req.body.instance, false);
     const created = await withTransaction(pool, async (conn) => {
@@ -200,7 +200,7 @@ function buildRouter(coreApi) {
     res.status(201).json(created);
   }, CAS_TAKEN));
 
-  router.put('/chemicals/:id', guard, handle(async (req, res) => {
+  router.put('/chemicals/:id', writer, handle(async (req, res) => {
     const id = parseId(req.params.id);
     const chemical = readChemical(req.body, true);
     await withTransaction(pool, async (conn) => {
@@ -211,7 +211,7 @@ function buildRouter(coreApi) {
     res.json({ id });
   }, CAS_TAKEN));
 
-  router.post('/chemicals/:id/instances', guard, handle(async (req, res) => {
+  router.post('/chemicals/:id/instances', writer, handle(async (req, res) => {
     const id = parseId(req.params.id);
     const instance = read(INSTANCE_SPEC, req.body, false);
     const instanceId = await withTransaction(pool, async (conn) => {
@@ -221,7 +221,7 @@ function buildRouter(coreApi) {
     res.status(201).json({ id: instanceId });
   }));
 
-  router.put('/chemicals/instances/:iid', guard, handle(async (req, res) => {
+  router.put('/chemicals/instances/:iid', writer, handle(async (req, res) => {
     const id = parseId(req.params.iid);
     const instance = read(INSTANCE_SPEC, req.body, true);
     await withTransaction(pool, async (conn) => {
@@ -231,7 +231,7 @@ function buildRouter(coreApi) {
     res.json({ id });
   }));
 
-  router.delete('/chemicals/instances/:iid', guard, handle(async (req, res) => {
+  router.delete('/chemicals/instances/:iid', writer, handle(async (req, res) => {
     const id = parseId(req.params.iid);
     await withTransaction(pool, async (conn) => {
       await needInstance(conn, id);

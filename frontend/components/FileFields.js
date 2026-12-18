@@ -1,7 +1,7 @@
 // The attached-file rows of the equipment form. A chosen file is sent, and a
 // marked file removed, when the form is saved; a cloud file is attached at once.
 import React from 'react';
-import { ACCEPT, displayName } from './attachments';
+import { acceptFor, displayName } from './attachments';
 import * as styles from './styles';
 
 const NoHelpTip = ({ children }) => children || null;
@@ -47,7 +47,7 @@ function FileFields({ coreApi, page, slots, item, chosen, removed, onChoose, onR
             <input
               id={id}
               type="file"
-              accept={ACCEPT}
+              accept={acceptFor(slot)}
               // Emptied after each choice, so the same file can be chosen again.
               onChange={event => { const file = event.target.files[0]; event.target.value = ''; if (file) onChoose(slot, file); }}
             />

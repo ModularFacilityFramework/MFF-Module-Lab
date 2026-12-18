@@ -50,4 +50,23 @@ async function refuseIfUsed(coreApi, id) {
   throw fail(409, `This item is used by the ${which}, so it cannot be deleted. You can mark it as retired instead.`, { offer: 'retire' });
 }
 
-module.exports = { visibleIds, onlyVisible, refuseIfUsed };
+// Each item with `groups`: the names of the groups that use it, archived ones left
+// out. A core without equipment groups, or one that cannot answer, gives none: the
+// list is still shown.
+async function withGroups(coreApi, rows) {
+  if (!coreApi.equipment || !coreApi.equipment.groupsUsing) return rows.map((row) => ({ ...row, groups: [] }));
+  let failed = false;
+  const listed = await Promise.all(rows.map(async (row) => {
+    try {
+      const used = await coreApi.equipment.groupsUsing(row.id);
+      return { ...row, groups: used.filter((group) => !group.archived).map((group) => ({ id: group.id, name: group.name })) };
+    } catch (err) {
+      if (!failed) console.error('[lab] could not read the equipment groups of the items:', err.message);
+      failed = true;
+      return { ...row, groups: [] };
+    }
+  }));
+  return listed;
+}
+
+module.exports = { visibleIds, onlyVisible, refuseIfUsed, withGroups };

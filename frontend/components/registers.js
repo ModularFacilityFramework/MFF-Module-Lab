@@ -40,11 +40,15 @@ export const REGISTERS = {
     addLabel: 'Add equipment',
     noun: 'equipment',
     empty: 'No equipment yet.',
-    // Attached files: columns after the fields in the table, rows in the form.
+    // Attached files: rows in the form, buttons on the card.
     files: [
       { slot: 'manual', column: 'manual_file_path', label: 'Manual' },
-      { slot: 'sop', column: 'sop_file_path', label: 'SOP' }
+      { slot: 'sop', column: 'sop_file_path', label: 'SOP' },
+      // The picture on the item's card.
+      { slot: 'picture', column: 'picture_file_path', label: 'Picture' }
     ],
+    // Shown as cards, not a table.
+    cards: true,
     fields: [
       name('Equipment name'),
       { key: 'serial_number', label: 'Serial number', max: 255 },

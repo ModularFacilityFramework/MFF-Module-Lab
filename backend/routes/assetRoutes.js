@@ -1,11 +1,12 @@
 // The asset registers: equipment, X-ray PUCKs, CryoEM PUCKs, PUCK shelves and dry
 // shippers. Each item is a row in lab_assets plus a row in its own typed table.
 // An item's id in these routes is its lab_assets id. Every route needs the Lab
-// page the register is on (Setup > Preferences > Access). Equipment also follows
+// page the register is on (Setup > Preferences > Access); changing anything needs
+// write access to it. Equipment also follows
 // core's equipment groups (lib/equipmentGroups.js).
 const express = require('express');
 const { clean } = require('../lib/fields');
-const { visibleIds, refuseIfUsed } = require('../lib/equipmentGroups');
+const { visibleIds, refuseIfUsed, withGroups } = require('../lib/equipmentGroups');
 const { withConnection, withTransaction, insert, update, handle, fail, parseId } = require('../lib/db');
 
 const STATUSES = ['available', 'in_use', 'maintenance', 'retired', 'broken'];
@@ -32,7 +33,7 @@ const KINDS = {
     page: 'equipment',
     asset: { ...ASSET_SPEC, life_years: { type: 'int', limit: 1000, label: 'Life (years)' } },
     child: { serial_number: { type: 'text', max: 255, label: 'Serial number' } },
-    extraColumns: ['manual_file_path', 'sop_file_path']
+    extraColumns: ['manual_file_path', 'sop_file_path', 'picture_file_path']
   },
   'xray-pucks': { assetType: 'xray_puck', table: 'lab_xray_pucks', page: 'tools', asset: ASSET_SPEC, child: CAPACITY },
   'cryoem-pucks': { assetType: 'cryoem_puck', table: 'lab_cryoem_pucks', page: 'tools', asset: ASSET_SPEC, child: CAPACITY },
@@ -61,8 +62,10 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
 
   for (const [kind, def] of Object.entries(KINDS)) {
     const guard = [coreApi.authenticateToken, coreApi.requirePage(def.page)];
+    // Adding, changing and deleting need write access to the page, not just read.
+    const writer = [coreApi.authenticateToken, coreApi.requirePage(def.page, { level: 'write' })];
     const isEquipment = kind === 'equipment';
-        const columns = [
+    const columns = [
       ...['id', ...Object.keys(def.asset), 'created_at', 'updated_at'].map((column) => `a.${column}`),
       ...[...Object.keys(def.child), ...(def.extraColumns || [])].map((column) => `c.${column}`)
     ];
@@ -91,10 +94,11 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
         [def.assetType]
       ));
       const visible = isEquipment ? await visibleIds(coreApi, req) : null;
-      res.json(Array.from(rows).filter((row) => !visible || visible.has(row.id)));
+      const shown = Array.from(rows).filter((row) => !visible || visible.has(row.id));
+      res.json(isEquipment ? await withGroups(coreApi, shown) : shown);
     }));
 
-    router.post(`/${kind}`, guard, handle(async (req, res) => {
+    router.post(`/${kind}`, writer, handle(async (req, res) => {
       const { asset, child } = read(req.body, false);
       const id = await withTransaction(pool, async (conn) => {
         const assetId = await insert(conn, 'lab_assets', { asset_type: def.assetType, ...asset });
@@ -105,7 +109,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
     }, DUPLICATE_BARCODE));
 
     // Only what is sent is changed, so a status change touches nothing else.
-    router.put(`/${kind}/:id`, guard, handle(async (req, res) => {
+    router.put(`/${kind}/:id`, writer, handle(async (req, res) => {
       const id = parseId(req.params.id);
       const { asset, child } = read(req.body, true);
       await withTransaction(pool, async (conn) => {
@@ -116,7 +120,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       res.json({ id });
     }, DUPLICATE_BARCODE));
 
-    router.delete(`/${kind}/:id`, guard, handle(async (req, res) => {
+    router.delete(`/${kind}/:id`, writer, handle(async (req, res) => {
       const id = parseId(req.params.id);
       if (isEquipment) await refuseIfUsed(coreApi, id);
       const row = await withTransaction(pool, async (conn) => {

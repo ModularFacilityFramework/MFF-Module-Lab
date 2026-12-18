@@ -1,11 +1,12 @@
-// One asset register: its table, and the form for adding and editing. With read
+// One asset register: its table (cards for equipment), and the form for adding and editing. With read
 // access only (canWrite false) an item can be viewed and its files downloaded;
 // the server checks the same.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AssetForm from './AssetForm';
 import CloudPicker from './CloudPicker';
+import EquipmentCards from './EquipmentCards';
 import FileFields from './FileFields';
-import { displayName, downloadFile, filesUrl, refusal, uploadFile } from './attachments';
+import { downloadFile, filesUrl, refusal, uploadFile } from './attachments';
 import { REGISTERS, formValues, statusLabel } from './registers';
 import * as styles from './styles';
 
@@ -91,9 +92,6 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
       type: SORT_TYPES[field.type] || 'text'
     };
   }
-  for (const file of files) {
-    columns[file.column] = { value: item => displayName(item[file.column]), type: 'text' };
-  }
   const sorted = useSortedRows(items || [], columns, { rememberAs: `lab.${kind}.table` });
 
   const removed = (draft && draft.remove) || {};
@@ -176,8 +174,8 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   }
 
   function chooseFile(slot, file) {
-    setFormError(file ? refusal(file) : '');
-    setChosen(({ [slot]: previous, ...rest }) => (file && !refusal(file) ? { ...rest, [slot]: file } : rest));
+    setFormError(file ? refusal(file, slot) : '');
+    setChosen(({ [slot]: previous, ...rest }) => (file && !refusal(file, slot) ? { ...rest, [slot]: file } : rest));
   }
 
   const markRemoval = (slot, mark) =>
@@ -337,6 +335,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
       {canWrite && editing && draft.browse && (
         <CloudPicker
           coreApi={coreApi}
+          slot={draft.browse}
           title={`Browse cloud files (${files.find(file => file.slot === draft.browse).label})`}
           onSelect={attachFromCloud}
           onClose={() => browse(null)}
@@ -352,7 +351,22 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
         </div>
       )}
 
-      {sorted.rows.length === 0 ? <div style={styles.mutedText}>{register.empty}</div> : (
+      {sorted.rows.length === 0 ? <div style={styles.mutedText}>{register.empty}</div> : register.cards ? (
+        <EquipmentCards
+          coreApi={coreApi}
+          table={sorted}
+          orderOptions={listed.map(field => ({ key: field.key, label: field.column || field.label }))}
+          files={files}
+          canWrite={canWrite}
+          busy={busy}
+          onView={item => setViewed(item.id)}
+          onEdit={openForm}
+          onCopy={openCopy}
+          onStatus={setStatus}
+          onDelete={remove}
+          onDownload={download}
+        />
+      ) : (
         <div style={styles.tableBox}>
           <table style={styles.table}>
             <thead>
@@ -362,9 +376,6 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
                     {field.column || field.label}
                   </SortHeader>
                 ))}
-                {files.map(file => (
-                  <SortHeader key={file.slot} table={sorted} column={file.column} style={styles.headCell}>{file.label}</SortHeader>
-                ))}
                 <th style={styles.headCell}>{canWrite ? 'Actions' : 'Details'}</th>
               </tr>
             </thead>
@@ -372,20 +383,6 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
               {sorted.rows.map(item => (
                 <tr key={item.id}>
                   {listed.map(field => <td key={field.key} style={styles.cell}>{shown(field, item)}</td>)}
-                  {files.map(file => (
-                    <td key={file.slot} style={styles.cell}>
-                      {item[file.column] && (
-                        <button
-                          type="button"
-                          style={styles.secondaryButton}
-                          title={displayName(item[file.column])}
-                          onClick={() => download(item, file.slot, item[file.column])}
-                        >
-                          Download
-                        </button>
-                      )}
-                    </td>
-                  ))}
                   <td style={styles.cell}>
                     {!canWrite ? (
                       <button type="button" style={styles.secondaryButton} aria-label={`View ${item.name}`} onClick={() => setViewed(item.id)}>View</button>
