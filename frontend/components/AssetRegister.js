@@ -237,6 +237,11 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     });
   }
 
+  // Whether the item needs a booking is kept in core's equipment groups.
+  function setBooking(item, on) {
+    act(() => api.put(`/lab/${kind}/${item.id}/booking-needed`, { on }));
+  }
+
   function remove(item) {
     const attached = files.some(file => item[file.column]) ? ' Its attached files are deleted too.' : '';
     if (!window.confirm(`Delete "${item.name}"? This cannot be undone.${attached}`)) return;
@@ -365,6 +370,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
           onStatus={setStatus}
           onDelete={remove}
           onDownload={download}
+          onBooking={setBooking}
         />
       ) : (
         <div style={styles.tableBox}>

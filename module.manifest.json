@@ -1,7 +1,7 @@
 {
   "id": "lab",
   "label": "Lab",
-  "version": "0.1.30",
+  "version": "0.1.31",
   "tablePrefix": "lab_",
   "mountPath": "/lab",
   "accessLevels": true,

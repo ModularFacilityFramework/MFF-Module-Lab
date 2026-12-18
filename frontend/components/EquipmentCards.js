@@ -1,22 +1,24 @@
 // The Equipment tab: one card per item, with its picture, name, status, the
 // equipment groups that use it and the buttons that go with it. The cards, buttons
-// and chips are core's shared styles (mff-tiles, mff-tile, mff-btn, mff-chip).
+// and chips are core's shared styles (mff-grid, mff-box, mff-btn, mff-chip).
 import React, { useEffect, useState } from 'react';
 import { displayName, filesUrl } from './attachments';
 import { statusLabel } from './registers';
 import * as styles from './styles';
 
 // The extra class of each kind of core button and chip.
-const BUTTON = { secondary: 'mff-btn', primary: 'mff-btn mff-btn-primary', danger: 'mff-btn mff-btn-danger' };
-const CHIP = { available: 'mff-chip mff-chip-ok', in_use: 'mff-chip mff-chip-info', maintenance: 'mff-chip mff-chip-warn', broken: 'mff-chip mff-chip-danger' };
+const BUTTON = { secondary: 'mff-btn', danger: 'mff-btn mff-btn-danger' };
+const CHIP = { available: 'mff-chip mff-chip-ok', in_use: 'mff-chip mff-chip-info', maintenance: 'mff-chip mff-chip-warn', retired: 'mff-chip mff-chip-muted', broken: 'mff-chip mff-chip-danger' };
 
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 const mimeOf = (name) => MIME[(/\.[^.]+$/.exec(name) || [''])[0].toLowerCase()] || 'application/octet-stream';
 
-const frame = { width: '100%', aspectRatio: '4 / 3', background: 'var(--surface-alt)', overflow: 'hidden', borderRadius: '4px' };
+// Three cards across on a wide screen, two on a narrower one, one on a phone.
+const grid = { gridTemplateColumns: 'repeat(auto-fill, minmax(max(300px, 30%), 1fr))' };
+// Core has no picture class: a 4:3 box, empty when there is no picture.
+const frame = { width: '100%', aspectRatio: '4 / 3', background: 'var(--surface-alt)', overflow: 'hidden', borderRadius: '6px', marginBottom: '8px' };
 const image = { width: '100%', height: '100%', objectFit: 'cover', display: 'block' };
-const titleRow = { display: 'flex', gap: '8px', alignItems: 'center', justifyContent: 'space-between', marginTop: '8px' };
-const wrapRow = { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' };
+const wrapRow = { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginTop: '8px' };
 
 // The picture comes through the authenticated file route, so it is fetched and
 // shown from the browser's own copy. No picture, or one that cannot be read,
@@ -91,27 +93,44 @@ function Order({ table, options }) {
   );
 }
 
-function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, onView, onEdit, onCopy, onStatus, onDelete, onDownload }) {
+function EquipmentCards({ coreApi, table, orderOptions, files, canWrite, busy, onView, onEdit, onCopy, onStatus, onDelete, onDownload, onBooking }) {
   const { api } = coreApi;
   // The picture has its own place on the card, not a download button.
   const downloads = files.filter(file => file.slot !== 'picture');
   return (
     <div>
       <Order table={table} options={orderOptions} />
-      <div className="mff-tiles">
+      <div className="mff-grid" style={grid}>
         {table.rows.map(item => (
-          <div key={item.id} className="mff-tile" role="group" aria-label={item.name}>
+          <div key={item.id} className="mff-box" role="group" aria-label={item.name}>
             <Picture api={api} item={item} />
-            <div style={titleRow}>
-              <div style={{ fontWeight: 600, fontSize: '14px', overflowWrap: 'anywhere' }}>{item.name}</div>
+            <div className="mff-box-head">
+              <div className="mff-box-title" style={{ overflowWrap: 'anywhere' }}>{item.name}</div>
               <span className={CHIP[item.status] || 'mff-chip'}>{statusLabel(item.status)}</span>
             </div>
             {item.groups && item.groups.length > 0 && (
               <div style={wrapRow} aria-label="Equipment groups">
-                {item.groups.map(group => <span key={group.id} className="mff-chip">{group.name}</span>)}
+                {item.groups.map(group => <span key={group.id} className="mff-chip mff-chip-outline">{group.name}</span>)}
               </div>
             )}
-            <div style={wrapRow}>
+            {item.booking && (
+              <div style={wrapRow}>
+                {canWrite && item.booking.grouped && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={item.booking.needed}
+                      disabled={busy}
+                      onChange={event => onBooking(item, event.target.checked)}
+                    />
+                    {' '}Booking required
+                  </label>
+                )}
+                {canWrite && !item.booking.grouped && <span className="mff-muted">Not in an equipment group</span>}
+                {!canWrite && item.booking.needed && <span className="mff-chip mff-chip-info">Booking required</span>}
+              </div>
+            )}
+            <div className="mff-actions" style={wrapRow}>
               {!canWrite && (
                 <button type="button" className={BUTTON.secondary} aria-label={`View ${item.name}`} onClick={() => onView(item)}>View</button>
               )}

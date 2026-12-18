@@ -50,23 +50,41 @@ async function refuseIfUsed(coreApi, id) {
   throw fail(409, `This item is used by the ${which}, so it cannot be deleted. You can mark it as retired instead.`, { offer: 'retire' });
 }
 
-// Each item with `groups`: the names of the groups that use it, archived ones left
-// out. A core without equipment groups, or one that cannot answer, gives none: the
-// list is still shown.
+// Each item with `groups` (the names of the groups that use it, archived ones left
+// out) and, when core can set it, `booking`: { grouped (some group uses it, archived
+// or not), needed (a group that is not archived asks for a booking) }. A core
+// without equipment groups, or one that cannot answer, gives neither: the list is
+// still shown.
 async function withGroups(coreApi, rows) {
   if (!coreApi.equipment || !coreApi.equipment.groupsUsing) return rows.map((row) => ({ ...row, groups: [] }));
+  const canSet = typeof coreApi.equipment.setBookingNeeded === 'function';
   let failed = false;
-  const listed = await Promise.all(rows.map(async (row) => {
+  return Promise.all(rows.map(async (row) => {
     try {
       const used = await coreApi.equipment.groupsUsing(row.id);
-      return { ...row, groups: used.filter((group) => !group.archived).map((group) => ({ id: group.id, name: group.name })) };
+      const active = used.filter((group) => !group.archived);
+      const booking = canSet ? { grouped: used.length > 0, needed: active.some((group) => group.bookingNeeded === true) } : undefined;
+      return { ...row, groups: active.map((group) => ({ id: group.id, name: group.name })), ...(booking ? { booking } : {}) };
     } catch (err) {
       if (!failed) console.error('[lab] could not read the equipment groups of the items:', err.message);
       failed = true;
       return { ...row, groups: [] };
     }
   }));
-  return listed;
 }
 
-module.exports = { visibleIds, onlyVisible, refuseIfUsed, withGroups };
+// Sets whether bookings are required for an item, in every group that uses it.
+async function setBookingNeeded(coreApi, id, on, user) {
+  if (!coreApi.equipment || typeof coreApi.equipment.setBookingNeeded !== 'function') {
+    throw fail(503, 'Needs MFF-core 0.1.394 or later.');
+  }
+  try {
+    await coreApi.equipment.setBookingNeeded(id, on, user);
+  } catch (err) {
+    if (err.status === 404) throw fail(404, 'This item is not in an equipment group.');
+    console.error('[lab] could not set whether an item needs a booking:', err.message);
+    throw fail(503, 'Whether this item needs a booking could not be changed. Try again.');
+  }
+}
+
+module.exports = { visibleIds, onlyVisible, refuseIfUsed, withGroups, setBookingNeeded };

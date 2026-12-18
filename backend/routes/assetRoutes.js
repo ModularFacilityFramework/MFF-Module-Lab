@@ -6,7 +6,7 @@
 // core's equipment groups (lib/equipmentGroups.js).
 const express = require('express');
 const { clean } = require('../lib/fields');
-const { visibleIds, refuseIfUsed, withGroups } = require('../lib/equipmentGroups');
+const { visibleIds, refuseIfUsed, withGroups, setBookingNeeded } = require('../lib/equipmentGroups');
 const { withConnection, withTransaction, insert, update, handle, fail, parseId } = require('../lib/db');
 
 const STATUSES = ['available', 'in_use', 'maintenance', 'retired', 'broken'];
@@ -119,6 +119,18 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       });
       res.json({ id });
     }, DUPLICATE_BARCODE));
+
+    // Equipment only: whether it must be booked, which core's equipment groups hold.
+    if (isEquipment) {
+      router.put('/equipment/:id/booking-needed', writer, handle(async (req, res) => {
+        const id = parseId(req.params.id);
+        const on = req.body && req.body.on;
+        if (typeof on !== 'boolean') throw fail(400, 'Say whether a booking is required.');
+        await withConnection(pool, (conn) => findChild(conn, id));
+        await setBookingNeeded(coreApi, id, on, req.user);
+        res.json({ id, on });
+      }));
+    }
 
     router.delete(`/${kind}/:id`, writer, handle(async (req, res) => {
       const id = parseId(req.params.id);
