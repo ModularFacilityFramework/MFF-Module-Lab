@@ -1,7 +1,7 @@
 {
   "id": "lab",
   "label": "Lab",
-  "version": "0.1.48",
+  "version": "0.1.49",
   "tablePrefix": "lab_",
   "mountPath": "/lab",
   "accessLevels": true,
@@ -13,6 +13,10 @@
     {
       "module": "fleet",
       "page": "equipment"
+    },
+    {
+      "module": "cryoem",
+      "page": "tools"
     }
   ],
   "backendEntry": "backend/index.js",

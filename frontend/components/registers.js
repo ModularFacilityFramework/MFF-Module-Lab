@@ -14,8 +14,10 @@ export const statusLabel = (value) => {
   return found ? found.label : value;
 };
 
-// type: text (default), number, date, url, status, notes, room. list: false keeps a
-// field out of the table. column is a shorter heading for the table.
+// type: text (default), number, date, url, status, notes, room, shelf. list: false
+// keeps a field out of the table. column is a shorter heading for the table.
+// form: false keeps a field out of the form (the server works it out). listKey is
+// the item's key that holds what the table shows, when it is not the field's own.
 const name = (label) => ({ key: 'name', label, required: true, max: 255 });
 const barcode = { key: 'barcode', label: 'Barcode', max: 100 };
 const cost = { key: 'cost_gbp', label: 'Cost (£)', type: 'number' };
@@ -63,7 +65,25 @@ export const REGISTERS = {
     ]
   },
   'xray-pucks': { page: 'tools', addLabel: 'Add X-ray PUCK', noun: 'X-ray PUCK', empty: 'No X-ray PUCKs yet.', fields: pucks('Capacity') },
-  'cryoem-pucks': { page: 'tools', addLabel: 'Add CryoEM PUCK', noun: 'CryoEM PUCK', empty: 'No CryoEM PUCKs yet.', fields: pucks('Capacity (pins)') },
+  // The paper puck form: number, name, storage and shelf, 12 positions (one CryoEM
+  // grid box each, kept with their history) and notes.
+  'cryoem-pucks': {
+    page: 'tools',
+    addLabel: 'Add CryoEM PUCK',
+    noun: 'CryoEM PUCK',
+    empty: 'No CryoEM PUCKs yet.',
+    positions: true,
+    fields: [
+      { key: 'puck_number', label: 'Puck number', max: 50 },
+      name('Puck name'),
+      { key: 'storage', label: 'Storage', max: 255 },
+      { key: 'shelf_asset_id', label: 'Shelf', type: 'shelf', listKey: 'shelf_name' },
+      { key: 'boxes_text', label: 'Grid boxes', form: false },
+      barcode, cost, ...makers, purchased, status,
+      { key: 'capacity', label: 'Capacity (pins)', type: 'number' },
+      notes
+    ]
+  },
   'puck-shelves': { page: 'tools', addLabel: 'Add PUCK shelf', noun: 'PUCK shelf', empty: 'No PUCK shelves yet.', fields: pucks('Capacity (pins)') },
   'dry-shippers': {
     page: 'tools',
@@ -78,6 +98,8 @@ export const REGISTERS = {
       { key: 'weight', label: 'Weight', type: 'number' },
       { key: 'holding_time', label: 'Holding time', type: 'number' },
       { key: 'retirement_date', label: 'Retirement date', type: 'date' },
+      // Diamond's dewar facility code, to match the shipper to Diamond's dewar registry.
+      { key: 'dls_code', label: 'Diamond dewar code', placeholder: 'DLS-BI-1234 or DLS-MX-1234', max: 30 },
       notes
     ]
   }
@@ -87,6 +109,7 @@ export const REGISTERS = {
 export function formValues(fields, item) {
   const values = {};
   for (const field of fields) {
+    if (field.form === false) continue;
     const value = item ? item[field.key] : null;
     values[field.key] = value === null || value === undefined ? '' : String(value);
   }

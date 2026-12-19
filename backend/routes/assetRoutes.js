@@ -9,6 +9,7 @@ const { clean } = require('../lib/fields');
 const { visibleIds, refuseIfUsed, withGroups, withRooms, withAdmins, setBookingNeeded, setGroups, setAdmins } = require('../lib/equipmentGroups');
 const { withPeriods } = require('../lib/unavailable');
 const { withComputers, listComputers, setComputer } = require('../lib/computers');
+const { listGridBoxes, withPuckInfo, positionsOf, savePositions } = require('../lib/cryoemPucks');
 const { withConnection, withTransaction, insert, update, handle, fail, parseId } = require('../lib/db');
 
 const STATUSES = ['available', 'in_use', 'maintenance', 'retired', 'broken'];
@@ -38,7 +39,18 @@ const KINDS = {
     extraColumns: ['manual_file_path', 'sop_file_path', 'picture_file_path']
   },
   'xray-pucks': { assetType: 'xray_puck', table: 'lab_xray_pucks', page: 'tools', asset: ASSET_SPEC, child: CAPACITY },
-  'cryoem-pucks': { assetType: 'cryoem_puck', table: 'lab_cryoem_pucks', page: 'tools', asset: ASSET_SPEC, child: CAPACITY },
+  'cryoem-pucks': {
+    assetType: 'cryoem_puck',
+    table: 'lab_cryoem_pucks',
+    page: 'tools',
+    asset: ASSET_SPEC,
+    child: {
+      ...CAPACITY,
+      puck_number: { type: 'text', max: 50, label: 'Puck number' },
+      storage: { type: 'text', max: 255, label: 'Storage' },
+      shelf_asset_id: { type: 'int', label: 'Shelf' }
+    }
+  },
   'puck-shelves': { assetType: 'puck_shelf', table: 'lab_puck_shelves', page: 'tools', asset: ASSET_SPEC, child: CAPACITY },
   'dry-shippers': {
     assetType: 'dry_shipper',
@@ -50,10 +62,14 @@ const KINDS = {
       volume: { type: 'decimal', label: 'Volume' },
       weight: { type: 'decimal', label: 'Weight' },
       holding_time: { type: 'int', label: 'Holding time' },
-      retirement_date: { type: 'date', label: 'Retirement date' }
+      retirement_date: { type: 'date', label: 'Retirement date' },
+      dls_code: { type: 'text', max: 30, label: 'Diamond dewar code' }
     }
   }
 };
+
+// Diamond's dewar facility code, as DLS-BI-1234 or DLS-MX-1234.
+const DLS_CODE = /^DLS-(BI|MX)-[A-Z0-9]{1,12}$/;
 
 const DUPLICATE_BARCODE = 'That barcode is already used by another item.';
 
@@ -87,7 +103,18 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       if (asset.error) throw fail(400, asset.error);
       const child = clean(def.child, body, { partial });
       if (child.error) throw fail(400, child.error);
+      if (typeof child.values.dls_code === 'string') {
+        child.values.dls_code = child.values.dls_code.toUpperCase().replace(/\s+/g, '');
+        if (!DLS_CODE.test(child.values.dls_code)) throw fail(400, 'Diamond dewar code must look like DLS-BI-1234 or DLS-MX-1234.');
+      }
       return { asset: asset.values, child: child.values };
+    }
+
+    // The shelf of a CryoEM PUCK must be one of the PUCK shelves.
+    async function checkShelf(child) {
+      if (kind !== 'cryoem-pucks' || child.shelf_asset_id === undefined || child.shelf_asset_id === null) return;
+      const rows = await withConnection(pool, (conn) => conn.query("SELECT id FROM lab_assets WHERE id = ? AND asset_type = 'puck_shelf'", [child.shelf_asset_id]));
+      if (rows.length === 0) throw fail(400, 'That shelf does not exist.');
     }
 
     // The room must be one of core's rooms.
@@ -110,12 +137,14 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       ));
       const visible = isEquipment ? await visibleIds(coreApi, req) : null;
       const shown = Array.from(rows).filter((row) => !visible || visible.has(row.id));
+      if (kind === 'cryoem-pucks') return res.json(await withPuckInfo(pool, shown));
       res.json(isEquipment ? await withPeriods(coreApi, req, await withComputers(coreApi, req, await withAdmins(coreApi, await withGroups(coreApi, await withRooms(coreApi, shown))))) : shown);
     }));
 
     router.post(`/${kind}`, writer, handle(async (req, res) => {
       const { asset, child } = read(req.body, false);
       await checkRoom(child);
+      await checkShelf(child);
       const id = await withTransaction(pool, async (conn) => {
         const assetId = await insert(conn, 'lab_assets', { asset_type: def.assetType, ...asset });
         await insert(conn, def.table, { asset_id: assetId, ...child });
@@ -129,6 +158,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       const id = parseId(req.params.id);
       const { asset, child } = read(req.body, true);
       await checkRoom(child);
+      await checkShelf(child);
       await withTransaction(pool, async (conn) => {
         await findChild(conn, id);
         await update(conn, 'lab_assets', asset, 'id', id);
@@ -185,6 +215,26 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
         });
         const groups = await setGroups(coreApi, id, [...new Set(ids)], req.user, name);
         res.json({ id, groups });
+      }));
+    }
+
+    // CryoEM PUCKs only: what is in each of the 12 positions (the grid boxes are CryoEM's).
+    if (kind === 'cryoem-pucks') {
+      router.get('/cryoem-pucks/grid-boxes', writer, handle(async (req, res) => {
+        res.json(await listGridBoxes(coreApi, req));
+      }));
+
+      router.get('/cryoem-pucks/:id/positions', guard, handle(async (req, res) => {
+        const id = parseId(req.params.id);
+        await withConnection(pool, (conn) => findChild(conn, id));
+        res.json(await positionsOf(coreApi, pool, req, id));
+      }));
+
+      router.put('/cryoem-pucks/:id/positions', writer, handle(async (req, res) => {
+        const id = parseId(req.params.id);
+        await withConnection(pool, (conn) => findChild(conn, id));
+        await savePositions(coreApi, pool, req, id, req.body && req.body.positions);
+        res.json({ id });
       }));
     }
 

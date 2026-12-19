@@ -7,6 +7,7 @@ import CloudPicker from './CloudPicker';
 import EquipmentCards, { periodText } from './EquipmentCards';
 import UnavailableDialog, { isUnavailableDraft } from './UnavailableDialog';
 import ComputerField from './ComputerField';
+import PuckPositions from './PuckPositions';
 import FileFields from './FileFields';
 import { displayName, downloadFile, filesUrl, refusal, uploadFile } from './attachments';
 import { REGISTERS, formValues, statusLabel } from './registers';
@@ -31,7 +32,7 @@ const isAside = (saved) => !!saved && typeof saved === 'object' && Object.values
 // the groups, the booking line, the unavailable periods and the file names.
 function cardText(register, dates, item) {
   const parts = register.fields.map(field => {
-    const value = item[field.key];
+    const value = item[field.listKey || field.key];
     if (value === null || value === undefined || value === '') return '';
     if (field.type === 'date') return `${dates.formatDate(value)} ${value}`;
     if (field.type === 'status') return `${statusLabel(value)} ${value}`;
@@ -120,7 +121,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   const columns = {};
   for (const field of listed) {
     columns[field.key] = {
-      value: item => (field.type === 'status' ? statusLabel(item[field.key]) : item[field.key]),
+      value: item => (field.type === 'status' ? statusLabel(item[field.key]) : item[field.listKey || field.key]),
       type: SORT_TYPES[field.type] || 'text'
     };
   }
@@ -135,6 +136,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     !!draft.booking !== !!draft.startBooking ||
     (draft.computer || null) !== (draft.startComputer || null) ||
     JSON.stringify(draft.admins || null) !== JSON.stringify(draft.startAdmins || null) ||
+    JSON.stringify(draft.positions || null) !== JSON.stringify(draft.startPositions || null) ||
     Object.keys(chosen).length > 0 ||
     Object.values(removed).some(Boolean)
   );
@@ -170,7 +172,9 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
       id: item ? item.id : null, base: item ? item.updated_at : null, start: values, values,
       groups: groupsOf(item), startGroups: groupsOf(item), booking: bookingOf(item), startBooking: bookingOf(item),
       computer: computerOf(item), startComputer: computerOf(item),
-      admins: adminsOf(item), startAdmins: adminsOf(item)
+      admins: adminsOf(item), startAdmins: adminsOf(item),
+      // The grid box in each position: known once the popup has read them.
+      positions: null, startPositions: null
     });
   }
 
@@ -178,7 +182,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
     // A barcode belongs to one item, so a copy starts without it.
     const values = { ...formValues(register.fields, item), name: `${item.name} (Copy)`.slice(0, 255), barcode: '' };
     // A group has one piece of equipment, so a copy starts in no group.
-    show({ id: null, copyOf: `copy-${item.id}`, base: null, start: formValues(register.fields, null), values, groups: [], startGroups: [], booking: false, startBooking: false, computer: null, startComputer: null, admins: adminsOf(null), startAdmins: adminsOf(null) });
+    show({ id: null, copyOf: `copy-${item.id}`, base: null, start: formValues(register.fields, null), values, groups: [], startGroups: [], booking: false, startBooking: false, computer: null, startComputer: null, admins: adminsOf(null), startAdmins: adminsOf(null), positions: null, startPositions: null });
   }
 
   function cancel() {
@@ -256,6 +260,13 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
             sent.startComputer = draft.computer || null;
           }));
         }
+      }
+      // The grid boxes of a CryoEM PUCK: all 12 positions are sent, the server changes the ones that differ.
+      if (register.positions && draft.positions && JSON.stringify(draft.positions) !== JSON.stringify(draft.startPositions || null)) {
+        tasks.push(part('The grid boxes', async () => {
+          await api.put(`/lab/${kind}/${id}/positions`, { positions: draft.positions.map((gridBoxId, index) => ({ position: index + 1, gridBoxId })) });
+          sent.startPositions = draft.positions;
+        }));
       }
       for (const { slot, label } of files) {
         if (chosen[slot]) {
@@ -394,7 +405,7 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   }
 
   function shown(field, item) {
-    const value = item[field.key];
+    const value = item[field.listKey || field.key];
     if (value === null || value === undefined || value === '') return '';
     if (field.type === 'date') return dates.formatDate(value);
     if (field.type === 'status') return statusLabel(value);
@@ -506,6 +517,17 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
               current={editing ? editing.computer : null}
               disabled={busy || (editing && editing.computerKnown === false)}
               onChange={machineId => setDraft(open => (open ? { ...open, computer: machineId } : open))}
+            />
+          )}
+          {register.positions && (
+            <PuckPositions
+              coreApi={coreApi}
+              puckId={draft.id}
+              value={draft.positions || null}
+              disabled={busy}
+              canWrite={canWrite}
+              onLoaded={positions => setDraft(open => (open && !open.positions ? { ...open, positions, startPositions: positions } : open))}
+              onChange={(index, boxId) => setDraft(open => (open && open.positions ? { ...open, positions: open.positions.map((was, at) => (at === index ? boxId : was)) } : open))}
             />
           )}
           {files.length > 0 && (

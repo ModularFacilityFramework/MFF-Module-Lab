@@ -1,6 +1,7 @@
 // The add / edit form of an asset register, in core's popup. Its values live in the
 // register's page state, so a half-filled form survives leaving the page and reloading.
 import React, { useState } from 'react';
+import ShelfSelect from './ShelfSelect';
 import { STATUSES } from './registers';
 
 const wide = { gridColumn: '1 / -1' };
@@ -40,6 +41,9 @@ function AssetForm({ coreApi, register, roomName, title, values, onChange, onSav
           onChange={choice => set(field.key, choice ? String(choice.id) : '')}
         />
       );
+    }
+    if (field.type === 'shelf') {
+      return <ShelfSelect id={id} api={coreApi.api} value={values[field.key]} onChange={value => set(field.key, value)} />;
     }
     if (field.type === 'status') {
       return (
@@ -81,7 +85,7 @@ function AssetForm({ coreApi, register, roomName, title, values, onChange, onSav
       <form id="lab-asset-form" onSubmit={submit} aria-label={title}>
         {warning && <div className="mff-warning">{warning}</div>}
         <div className="mff-form-grid">
-          {register.fields.map(field => (
+          {register.fields.filter(field => field.form !== false).map(field => (
             <div key={field.key} style={field.type === 'notes' ? wide : undefined}>
               <label htmlFor={`lab-${field.key}`} className="mff-label">
                 <HelpTip module="lab" tab={register.page} tipKey={field.key}>

@@ -59,10 +59,15 @@ CREATE TABLE IF NOT EXISTS lab_xray_pucks (
   CONSTRAINT lab_xray_pucks_asset_fk FOREIGN KEY (asset_id) REFERENCES lab_assets (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- puck_number, storage and the shelf (a PUCK shelf's lab_assets id) are on the
+-- paper puck form. What sits in each of its 12 positions is lab_cryoem_puck_positions.
 CREATE TABLE IF NOT EXISTS lab_cryoem_pucks (
   id INT(11) NOT NULL AUTO_INCREMENT,
   asset_id INT(11) NOT NULL,
   capacity INT(11) DEFAULT NULL,
+  puck_number VARCHAR(50) DEFAULT NULL,
+  storage VARCHAR(255) DEFAULT NULL,
+  shelf_asset_id INT(11) DEFAULT NULL,
   PRIMARY KEY (id),
   KEY idx_asset_id (asset_id),
   CONSTRAINT lab_cryoem_pucks_asset_fk FOREIGN KEY (asset_id) REFERENCES lab_assets (id) ON DELETE CASCADE
@@ -85,9 +90,30 @@ CREATE TABLE IF NOT EXISTS lab_dry_shippers (
   weight DECIMAL(10,2) DEFAULT NULL,
   holding_time INT(11) DEFAULT NULL,
   retirement_date DATE DEFAULT NULL,
+  dls_code VARCHAR(30) DEFAULT NULL,
   PRIMARY KEY (id),
   KEY idx_asset_id (asset_id),
   CONSTRAINT lab_dry_shippers_asset_fk FOREIGN KEY (asset_id) REFERENCES lab_assets (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- What was in each position of a CryoEM PUCK, and when. A row with removed_at NULL
+-- is what is there now; the others are the history. grid_box_id is CryoEM's grid
+-- box; grid_box_label is its number as it was when placed, so the history still
+-- reads if CryoEM no longer has the box. placed_by and removed_by are core user ids.
+CREATE TABLE IF NOT EXISTS lab_cryoem_puck_positions (
+  id INT(11) NOT NULL AUTO_INCREMENT,
+  puck_asset_id INT(11) NOT NULL,
+  position TINYINT(4) NOT NULL,
+  grid_box_id INT(11) NOT NULL,
+  grid_box_label VARCHAR(100) DEFAULT NULL,
+  placed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  placed_by INT(11) DEFAULT NULL,
+  removed_at DATETIME DEFAULT NULL,
+  removed_by INT(11) DEFAULT NULL,
+  PRIMARY KEY (id),
+  KEY idx_puck (puck_asset_id, position),
+  KEY idx_grid_box (grid_box_id),
+  CONSTRAINT lab_cryoem_puck_positions_asset_fk FOREIGN KEY (puck_asset_id) REFERENCES lab_assets (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS lab_chemicals (
