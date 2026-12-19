@@ -81,6 +81,11 @@ async function withPuckInfo(pool, rows) {
       ...row,
       shelf_name: row.shelf_asset_id ? shelfName.get(row.shelf_asset_id) || null : null,
       filled: boxes.length,
+      // The 12 positions for the puck diagram: the grid box number in each, or null.
+      positions: Array.from({ length: POSITIONS }, (unused, index) => {
+        const box = boxes.find((entry) => entry.position === index + 1);
+        return box ? box.grid_box_label || 'grid box' : null;
+      }),
       boxes_text: boxes.map((box) => `${box.position}: ${box.grid_box_label || 'grid box'}`).join(', ')
     };
   });

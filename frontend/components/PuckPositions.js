@@ -3,6 +3,7 @@
 // them the history of what was in which position. The choice is sent when the
 // popup is saved.
 import React, { useEffect, useState } from 'react';
+import PuckDiagram from './PuckDiagram';
 
 const POSITIONS = 12;
 const message = (error, fallback) =>
@@ -128,6 +129,8 @@ function PuckPositions({ coreApi, puckId, value, onLoaded, onChange, disabled, c
         <HelpTip module="lab" tab="tools" tipKey="positions">Positions (one grid box in each)</HelpTip>
       </div>
       {boxes && boxes.error && <div className="mff-error" role="alert">{boxes.error}</div>}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'flex-start' }}>
+      <div style={{ flex: '1 1 420px', minWidth: 0 }}>
       <div style={{ display: 'grid', gridTemplateColumns: '2.5em minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)', gap: '4px 8px', alignItems: 'center' }}>
         <div className="mff-label">No.</div>
         <div className="mff-label">Grid box</div>
@@ -159,6 +162,17 @@ function PuckPositions({ coreApi, puckId, value, onLoaded, onChange, disabled, c
             </React.Fragment>
           );
         })}
+      </div>
+      </div>
+      <div style={{ flex: '0 0 auto' }}>
+        <PuckDiagram
+          size={240}
+          labels={chosen.map(boxId => {
+            const box = boxId ? known.get(boxId) : null;
+            return boxId ? (box && box.number) || `Grid box ${boxId}` : null;
+          })}
+        />
+      </div>
       </div>
 
       {puckId !== null && (

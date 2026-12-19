@@ -8,6 +8,7 @@ import EquipmentCards, { periodText } from './EquipmentCards';
 import UnavailableDialog, { isUnavailableDraft } from './UnavailableDialog';
 import ComputerField from './ComputerField';
 import PuckPositions from './PuckPositions';
+import PuckDiagram from './PuckDiagram';
 import FileFields from './FileFields';
 import { displayName, downloadFile, filesUrl, refusal, uploadFile } from './attachments';
 import { REGISTERS, formValues, statusLabel } from './registers';
@@ -405,6 +406,10 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   }
 
   function shown(field, item) {
+    // A CryoEM PUCK shows its grid boxes as the puck seen from above.
+    if (kind === 'cryoem-pucks' && field.key === 'boxes_text' && Array.isArray(item.positions)) {
+      return <PuckDiagram labels={item.positions} size={canWrite ? 150 : 200} name={item.name} />;
+    }
     const value = item[field.listKey || field.key];
     if (value === null || value === undefined || value === '') return '';
     if (field.type === 'date') return dates.formatDate(value);
