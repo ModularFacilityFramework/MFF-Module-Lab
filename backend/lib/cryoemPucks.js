@@ -33,7 +33,10 @@ const summary = (box) => ({
   lab: text(box.lab),
   // CryoEM's colour for the box, "#RRGGBB" (and its name); null draws it grey.
   colour: text(box.colour),
-  colourName: text(box.colour_name)
+  colourName: text(box.colour_name),
+  // The grid positions (1 to 4 from the notch) that hold grids, as CryoEM gives them; passed on to core's box drawing.
+  clipped: Array.isArray(box.clipped) ? box.clipped : [],
+  unclipped: Array.isArray(box.unclipped) ? box.unclipped : []
 });
 
 // The grid boxes CryoEM offers: [{ id, number, protein, userName, lab }].
@@ -105,7 +108,14 @@ async function withPuckInfo(coreApi, pool, req, rows) {
         const box = inPuck.find((entry) => entry.position === index + 1);
         if (!box) return null;
         const known = boxes ? boxes.get(box.grid_box_id) : null;
-        return { id: box.grid_box_id, label: box.grid_box_label || 'grid box', colour: known ? known.colour : null };
+        return {
+          id: box.grid_box_id,
+          label: box.grid_box_label || 'grid box',
+          colour: known ? known.colour : null,
+          protein: known ? known.protein : null,
+          clipped: known ? known.clipped : [],
+          unclipped: known ? known.unclipped : []
+        };
       }),
       boxes_text: inPuck.map((box) => `${box.position}: ${box.grid_box_label || 'grid box'}`).join(', ')
     };

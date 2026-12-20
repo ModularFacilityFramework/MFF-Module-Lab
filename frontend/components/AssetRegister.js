@@ -416,7 +416,6 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
           kind={item.kind || DEFAULT_PUCK_KIND}
           wells={item.positions}
           size={canWrite ? 170 : 220}
-          name={item.name}
           stateKey={`lab.cryoem-pucks.box.${item.id}`}
         />
       );
@@ -540,7 +539,6 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
               coreApi={coreApi}
               puckId={draft.id}
               kind={draft.values.kind || DEFAULT_PUCK_KIND}
-              name={draft.values.name}
               value={draft.positions || null}
               disabled={busy}
               canWrite={canWrite}

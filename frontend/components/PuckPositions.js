@@ -70,7 +70,7 @@ function History({ coreApi, rows }) {
 
 // puckId: null while the puck is being added. value: the grid box id in each
 // position (12 entries, null for empty), or null until it is known.
-function PuckPositions({ coreApi, puckId, kind, name, value, onLoaded, onChange, disabled, canWrite }) {
+function PuckPositions({ coreApi, puckId, kind, value, onLoaded, onChange, disabled, canWrite }) {
   const { api, usePageState } = coreApi;
   const { HelpTip } = coreApi.ui;
   // null while loading, then { positions, history }, or { error }.
@@ -170,13 +170,12 @@ function PuckPositions({ coreApi, puckId, kind, name, value, onLoaded, onChange,
         <PuckDrawing
           coreApi={coreApi}
           kind={kind}
-          name={name}
           size={240}
           stateKey={`lab.cryoem-pucks.box.${puckId === null ? 'new' : puckId}`}
           wells={chosen.map(boxId => {
             if (!boxId) return null;
             const box = known.get(boxId);
-            return { id: boxId, label: (box && box.number) || `Grid box ${boxId}`, colour: (box && box.colour) || null };
+            return { id: boxId, label: (box && box.number) || `Grid box ${boxId}`, colour: (box && box.colour) || null, protein: box ? box.protein : null, clipped: box ? box.clipped : [], unclipped: box ? box.unclipped : [] };
           })}
         />
       </div>
