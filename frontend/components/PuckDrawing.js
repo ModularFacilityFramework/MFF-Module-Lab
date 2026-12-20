@@ -1,6 +1,6 @@
 // A CryoEM PUCK drawn with core's PuckDiagram (each grid box drawn as the real box, in
 // CryoEM's colour for it). Clicking a box shows that box beside the puck with core's
-// GridBoxDiagram and its grids. Needs MFF-core 0.1.428.
+// GridBoxDiagram and its grids. Needs MFF-core 0.1.429.
 //
 // kind: 'mitegen-gen2-cryoem' or 'moldim-cryoem'.
 // wells: one entry per well in order: null when empty, else
@@ -13,7 +13,7 @@ function PuckDrawing({ coreApi, kind, wells, size = 240, stateKey }) {
   const { PuckDiagram, GridBoxDiagram } = coreApi.ui;
   // The chosen well number, 0 for none.
   const [selected, setSelected] = coreApi.usePageState(stateKey, 0, value => Number.isInteger(value));
-  if (!PuckDiagram || !GridBoxDiagram) return <div className="mff-muted">Needs MFF-core 0.1.428.</div>;
+  if (!PuckDiagram || !GridBoxDiagram) return <div className="mff-muted">Needs MFF-core 0.1.429.</div>;
 
   // Core draws by well number: { 3: { boxNumber, colour, label } }; a well not there is empty.
   const positions = {};
