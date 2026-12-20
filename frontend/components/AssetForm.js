@@ -2,7 +2,7 @@
 // register's page state, so a half-filled form survives leaving the page and reloading.
 import React, { useState } from 'react';
 import ShelfSelect from './ShelfSelect';
-import { STATUSES } from './registers';
+import { PUCK_KINDS, STATUSES } from './registers';
 
 const wide = { gridColumn: '1 / -1' };
 
@@ -44,6 +44,13 @@ function AssetForm({ coreApi, register, roomName, title, values, onChange, onSav
     }
     if (field.type === 'shelf') {
       return <ShelfSelect id={id} api={coreApi.api} value={values[field.key]} onChange={value => set(field.key, value)} />;
+    }
+    if (field.type === 'kind') {
+      return (
+        <select id={id} value={values[field.key]} className="mff-input mff-input-block" onChange={e => set(field.key, e.target.value)}>
+          {PUCK_KINDS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+        </select>
+      );
     }
     if (field.type === 'status') {
       return (

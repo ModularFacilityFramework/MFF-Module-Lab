@@ -60,11 +60,13 @@ CREATE TABLE IF NOT EXISTS lab_xray_pucks (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- puck_number, storage and the shelf (a PUCK shelf's lab_assets id) are on the
--- paper puck form. What sits in each of its 12 positions is lab_cryoem_puck_positions.
+-- paper puck form. What sits in each of its wells (12, or 11 for a Molecular Dimensions puck) is lab_cryoem_puck_positions.
 CREATE TABLE IF NOT EXISTS lab_cryoem_pucks (
   id INT(11) NOT NULL AUTO_INCREMENT,
   asset_id INT(11) NOT NULL,
   capacity INT(11) DEFAULT NULL,
+  -- mitegen-gen2-cryoem (12 wells) or moldim-cryoem (11 wells); the capacity follows from it.
+  kind VARCHAR(30) NOT NULL DEFAULT 'mitegen-gen2-cryoem',
   puck_number VARCHAR(50) DEFAULT NULL,
   storage VARCHAR(255) DEFAULT NULL,
   shelf_asset_id INT(11) DEFAULT NULL,

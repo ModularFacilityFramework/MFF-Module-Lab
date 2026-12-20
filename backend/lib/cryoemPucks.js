@@ -4,7 +4,19 @@
 // position, and since when, so the history of the puck is kept.
 const { withConnection, withTransaction, fail } = require('./db');
 
-const POSITIONS = 12;
+// The kinds of CryoEM puck and how many wells each has.
+const PUCK_KINDS = {
+  'mitegen-gen2-cryoem': { label: 'MiTeGen Gen 2.0', wells: 12 },
+  'moldim-cryoem': { label: 'Molecular Dimensions', wells: 11 }
+};
+const DEFAULT_KIND = 'mitegen-gen2-cryoem';
+const wellsOf = (kind) => (PUCK_KINDS[kind] || PUCK_KINDS[DEFAULT_KIND]).wells;
+
+// The kind of a puck, from its own row.
+async function kindOf(conn, puckId) {
+  const rows = await conn.query('SELECT kind FROM lab_cryoem_pucks WHERE asset_id = ?', [puckId]);
+  return rows.length > 0 ? rows[0].kind : DEFAULT_KIND;
+}
 
 async function ask(coreApi, req, path, params) {
   return coreApi.callModule(req.headers.authorization, 'cryoem', 'GET', path, params ? { params } : undefined);
@@ -18,7 +30,10 @@ const summary = (box) => ({
   number: text(box.number),
   protein: text(box.protein),
   userName: text(box.userName),
-  lab: text(box.lab)
+  lab: text(box.lab),
+  // CryoEM's colour for the box, "#RRGGBB" (and its name); null draws it grey.
+  colour: text(box.colour),
+  colourName: text(box.colour_name)
 });
 
 // The grid boxes CryoEM offers: [{ id, number, protein, userName, lab }].
@@ -63,12 +78,14 @@ const stamp = (value) => (value ? String(value).replace(' ', 'T') : null);
 
 // Each CryoEM puck in the list with the name of its shelf, how many of its
 // positions are filled and which grid boxes (numbers as placed).
-async function withPuckInfo(pool, rows) {
+async function withPuckInfo(coreApi, pool, req, rows) {
   if (rows.length === 0) return rows;
   const [shelves, placed] = await withConnection(pool, async (conn) => [
     await conn.query("SELECT id, name FROM lab_assets WHERE asset_type = 'puck_shelf'"),
-    await conn.query('SELECT puck_asset_id, position, grid_box_label FROM lab_cryoem_puck_positions WHERE removed_at IS NULL ORDER BY position')
+    await conn.query('SELECT puck_asset_id, position, grid_box_id, grid_box_label FROM lab_cryoem_puck_positions WHERE removed_at IS NULL ORDER BY position')
   ]);
+  // CryoEM's colour for each grid box in a well; none when CryoEM cannot say.
+  const boxes = await gridBoxesById(coreApi, req, [...new Set(Array.from(placed).map((row) => row.grid_box_id))]);
   const shelfName = new Map(Array.from(shelves).map((shelf) => [shelf.id, shelf.name]));
   const byPuck = new Map();
   for (const row of placed) {
@@ -76,17 +93,21 @@ async function withPuckInfo(pool, rows) {
     byPuck.get(row.puck_asset_id).push(row);
   }
   return rows.map((row) => {
-    const boxes = byPuck.get(row.id) || [];
+    const inPuck = byPuck.get(row.id) || [];
     return {
       ...row,
+      capacity: wellsOf(row.kind),
+      kind_label: (PUCK_KINDS[row.kind] || PUCK_KINDS[DEFAULT_KIND]).label,
       shelf_name: row.shelf_asset_id ? shelfName.get(row.shelf_asset_id) || null : null,
-      filled: boxes.length,
+      filled: inPuck.length,
       // The 12 positions for the puck diagram: the grid box number in each, or null.
-      positions: Array.from({ length: POSITIONS }, (unused, index) => {
-        const box = boxes.find((entry) => entry.position === index + 1);
-        return box ? box.grid_box_label || 'grid box' : null;
+      positions: Array.from({ length: wellsOf(row.kind) }, (unused, index) => {
+        const box = inPuck.find((entry) => entry.position === index + 1);
+        if (!box) return null;
+        const known = boxes ? boxes.get(box.grid_box_id) : null;
+        return { id: box.grid_box_id, label: box.grid_box_label || 'grid box', colour: known ? known.colour : null };
       }),
-      boxes_text: boxes.map((box) => `${box.position}: ${box.grid_box_label || 'grid box'}`).join(', ')
+      boxes_text: inPuck.map((box) => `${box.position}: ${box.grid_box_label || 'grid box'}`).join(', ')
     };
   });
 }
@@ -95,6 +116,7 @@ async function withPuckInfo(pool, rows) {
 // `box` is CryoEM's current record of the grid box, or null when CryoEM has no
 // record or could not be asked (boxKnown false).
 async function positionsOf(coreApi, pool, req, puckId) {
+  const wells = wellsOf(await withConnection(pool, (conn) => kindOf(conn, puckId)));
   const rows = Array.from(await withConnection(pool, (conn) => conn.query(
     'SELECT id, position, grid_box_id, grid_box_label, placed_at, placed_by, removed_at, removed_by FROM lab_cryoem_puck_positions WHERE puck_asset_id = ? ORDER BY placed_at DESC, id DESC',
     [puckId]
@@ -114,23 +136,25 @@ async function positionsOf(coreApi, pool, req, puckId) {
     removedBy: names.get(row.removed_by) || null
   });
   const current = [];
-  for (let position = 1; position <= POSITIONS; position += 1) {
+  for (let position = 1; position <= wells; position += 1) {
     const row = rows.find((found) => found.position === position && !found.removed_at);
     current.push(row ? describe(row) : { position, gridBoxId: null, number: null, box: null, boxKnown: true });
   }
-  return { positions: current, history: rows.map(describe) };
+  return { positions: current, history: rows.map(describe), wells };
 }
 
 // Afterwards each position holds exactly the grid box given (null: empty). Only the
 // positions that differ are touched: the old row is closed, the new one opened.
 // `entries` is [{ position, gridBoxId }] for all 12 positions.
 async function savePositions(coreApi, pool, req, puckId, entries) {
-  if (!Array.isArray(entries) || entries.length !== POSITIONS) throw fail(400, 'Give the grid box of each of the 12 positions, or none.');
+  const wells = wellsOf(await withConnection(pool, (conn) => kindOf(conn, puckId)));
+  const ask12 = `Give the grid box of each of the ${wells} positions, or none.`;
+  if (!Array.isArray(entries) || entries.length !== wells) throw fail(400, ask12);
   const wanted = new Map();
   for (const entry of entries) {
     const position = entry && entry.position;
     const id = entry ? entry.gridBoxId : undefined;
-    if (!Number.isInteger(position) || position < 1 || position > POSITIONS || wanted.has(position)) throw fail(400, 'Give the grid box of each of the 12 positions, or none.');
+    if (!Number.isInteger(position) || position < 1 || position > wells || wanted.has(position)) throw fail(400, ask12);
     if (id !== null && !(Number.isInteger(id) && id > 0)) throw fail(400, 'Choose a grid box, or none, for each position.');
     wanted.set(position, id);
   }
@@ -182,4 +206,4 @@ async function savePositions(coreApi, pool, req, puckId, entries) {
   });
 }
 
-module.exports = { listGridBoxes, withPuckInfo, positionsOf, savePositions };
+module.exports = { PUCK_KINDS, DEFAULT_KIND, wellsOf, listGridBoxes, withPuckInfo, positionsOf, savePositions };

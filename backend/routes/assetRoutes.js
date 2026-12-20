@@ -9,7 +9,7 @@ const { clean } = require('../lib/fields');
 const { visibleIds, refuseIfUsed, withGroups, withRooms, withAdmins, setBookingNeeded, setGroups, setAdmins } = require('../lib/equipmentGroups');
 const { withPeriods } = require('../lib/unavailable');
 const { withComputers, listComputers, setComputer } = require('../lib/computers');
-const { listGridBoxes, withPuckInfo, positionsOf, savePositions } = require('../lib/cryoemPucks');
+const { PUCK_KINDS, DEFAULT_KIND, wellsOf, listGridBoxes, withPuckInfo, positionsOf, savePositions } = require('../lib/cryoemPucks');
 const { withConnection, withTransaction, insert, update, handle, fail, parseId } = require('../lib/db');
 
 const STATUSES = ['available', 'in_use', 'maintenance', 'retired', 'broken'];
@@ -44,8 +44,10 @@ const KINDS = {
     table: 'lab_cryoem_pucks',
     page: 'tools',
     asset: ASSET_SPEC,
+    // The capacity follows from the kind (12 or 11 wells); it is set here, never typed.
+    extraColumns: ['capacity'],
     child: {
-      ...CAPACITY,
+      kind: { type: 'choice', choices: Object.keys(PUCK_KINDS), label: 'Kind' },
       puck_number: { type: 'text', max: 50, label: 'Puck number' },
       storage: { type: 'text', max: 255, label: 'Storage' },
       shelf_asset_id: { type: 'int', label: 'Shelf' }
@@ -107,7 +109,17 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
         child.values.dls_code = child.values.dls_code.toUpperCase().replace(/\s+/g, '');
         if (!DLS_CODE.test(child.values.dls_code)) throw fail(400, 'Diamond dewar code must look like DLS-BI-1234 or DLS-MX-1234.');
       }
+      if (kind === 'cryoem-pucks') child.values.capacity = wellsOf(child.values.kind || (partial ? undefined : DEFAULT_KIND));
+      if (kind === 'cryoem-pucks' && partial && !child.values.kind) delete child.values.capacity;
       return { asset: asset.values, child: child.values };
+    }
+
+    // A puck that gets fewer wells must not have a grid box in a well that goes.
+    async function checkWells(conn, id, child) {
+      if (kind !== 'cryoem-pucks' || !child.kind) return;
+      const wells = wellsOf(child.kind);
+      const held = await conn.query('SELECT position FROM lab_cryoem_puck_positions WHERE puck_asset_id = ? AND removed_at IS NULL AND position > ? LIMIT 1', [id, wells]);
+      if (held.length > 0) throw fail(400, `A ${PUCK_KINDS[child.kind].label} puck has ${wells} wells. Take the grid box out of position ${held[0].position} first and save, then change the kind.`);
     }
 
     // The shelf of a CryoEM PUCK must be one of the PUCK shelves.
@@ -137,7 +149,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       ));
       const visible = isEquipment ? await visibleIds(coreApi, req) : null;
       const shown = Array.from(rows).filter((row) => !visible || visible.has(row.id));
-      if (kind === 'cryoem-pucks') return res.json(await withPuckInfo(pool, shown));
+      if (kind === 'cryoem-pucks') return res.json(await withPuckInfo(coreApi, pool, req, shown));
       res.json(isEquipment ? await withPeriods(coreApi, req, await withComputers(coreApi, req, await withAdmins(coreApi, await withGroups(coreApi, await withRooms(coreApi, shown))))) : shown);
     }));
 
@@ -161,6 +173,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       await checkShelf(child);
       await withTransaction(pool, async (conn) => {
         await findChild(conn, id);
+        await checkWells(conn, id, child);
         await update(conn, 'lab_assets', asset, 'id', id);
         await update(conn, def.table, child, 'asset_id', id);
       });

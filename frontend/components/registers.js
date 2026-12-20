@@ -74,13 +74,15 @@ export const REGISTERS = {
     empty: 'No CryoEM PUCKs yet.',
     positions: true,
     fields: [
+      { key: 'kind', label: 'Kind', type: 'kind', listKey: 'kind_label' },
       { key: 'puck_number', label: 'Puck number', max: 50 },
       name('Puck name'),
       { key: 'storage', label: 'Storage', max: 255 },
       { key: 'shelf_asset_id', label: 'Shelf', type: 'shelf', listKey: 'shelf_name' },
       { key: 'boxes_text', label: 'Grid boxes', form: false },
       barcode, cost, ...makers, purchased, status,
-      { key: 'capacity', label: 'Capacity (pins)', type: 'number' },
+      // The capacity follows from the kind; it is shown, not typed.
+      { key: 'capacity', label: 'Capacity (pins)', type: 'number', form: false },
       notes
     ]
   },
@@ -106,6 +108,14 @@ export const REGISTERS = {
 };
 
 // The values a form holds: text for every field, from an item or empty.
+// The kinds of CryoEM puck: their name, wells and the kind core's PuckDiagram draws.
+export const PUCK_KINDS = [
+  { value: 'mitegen-gen2-cryoem', label: 'MiTeGen Gen 2.0 (12 wells)', wells: 12 },
+  { value: 'moldim-cryoem', label: 'Molecular Dimensions (11 wells)', wells: 11 }
+];
+export const DEFAULT_PUCK_KIND = 'mitegen-gen2-cryoem';
+export const wellsOf = kind => (PUCK_KINDS.find(item => item.value === kind) || PUCK_KINDS[0]).wells;
+
 export function formValues(fields, item) {
   const values = {};
   for (const field of fields) {
@@ -114,5 +124,6 @@ export function formValues(fields, item) {
     values[field.key] = value === null || value === undefined ? '' : String(value);
   }
   if (!values.status) values.status = 'available';
+  if ('kind' in values && !values.kind) values.kind = DEFAULT_PUCK_KIND;
   return values;
 }

@@ -8,10 +8,10 @@ import EquipmentCards, { periodText } from './EquipmentCards';
 import UnavailableDialog, { isUnavailableDraft } from './UnavailableDialog';
 import ComputerField from './ComputerField';
 import PuckPositions from './PuckPositions';
-import PuckDiagram from './PuckDiagram';
+import PuckDrawing from './PuckDrawing';
 import FileFields from './FileFields';
 import { displayName, downloadFile, filesUrl, refusal, uploadFile } from './attachments';
-import { REGISTERS, formValues, statusLabel } from './registers';
+import { REGISTERS, DEFAULT_PUCK_KIND, formValues, statusLabel, wellsOf } from './registers';
 
 const message = (error, fallback) =>
   (error && error.response && error.response.data && error.response.data.error) || fallback;
@@ -265,7 +265,9 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
       // The grid boxes of a CryoEM PUCK: all 12 positions are sent, the server changes the ones that differ.
       if (register.positions && draft.positions && JSON.stringify(draft.positions) !== JSON.stringify(draft.startPositions || null)) {
         tasks.push(part('The grid boxes', async () => {
-          await api.put(`/lab/${kind}/${id}/positions`, { positions: draft.positions.map((gridBoxId, index) => ({ position: index + 1, gridBoxId })) });
+          // One entry for each well of the puck's kind (the kind may just have been changed).
+          const wells = wellsOf(draft.values.kind);
+          await api.put(`/lab/${kind}/${id}/positions`, { positions: Array.from({ length: wells }, (unused, index) => ({ position: index + 1, gridBoxId: draft.positions[index] || null })) });
           sent.startPositions = draft.positions;
         }));
       }
@@ -408,7 +410,16 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
   function shown(field, item) {
     // A CryoEM PUCK shows its grid boxes as the puck seen from above.
     if (kind === 'cryoem-pucks' && field.key === 'boxes_text' && Array.isArray(item.positions)) {
-      return <PuckDiagram labels={item.positions} size={canWrite ? 150 : 200} name={item.name} />;
+      return (
+        <PuckDrawing
+          coreApi={coreApi}
+          kind={item.kind || DEFAULT_PUCK_KIND}
+          wells={item.positions}
+          size={canWrite ? 170 : 220}
+          name={item.name}
+          stateKey={`lab.cryoem-pucks.box.${item.id}`}
+        />
+      );
     }
     const value = item[field.listKey || field.key];
     if (value === null || value === undefined || value === '') return '';
@@ -528,11 +539,13 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
             <PuckPositions
               coreApi={coreApi}
               puckId={draft.id}
+              kind={draft.values.kind || DEFAULT_PUCK_KIND}
+              name={draft.values.name}
               value={draft.positions || null}
               disabled={busy}
               canWrite={canWrite}
               onLoaded={positions => setDraft(open => (open && !open.positions ? { ...open, positions, startPositions: positions } : open))}
-              onChange={(index, boxId) => setDraft(open => (open && open.positions ? { ...open, positions: open.positions.map((was, at) => (at === index ? boxId : was)) } : open))}
+              onChange={(index, boxId) => setDraft(open => (open && open.positions ? { ...open, positions: Array.from({ length: Math.max(open.positions.length, index + 1) }, (unused, at) => (at === index ? boxId : open.positions[at] || null)) } : open))}
             />
           )}
           {files.length > 0 && (

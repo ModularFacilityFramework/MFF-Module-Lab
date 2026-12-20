@@ -1,11 +1,11 @@
-// The 12 positions of a CryoEM PUCK in its popup: one CryoEM grid box in each,
+// The wells (12, or 11 for a Molecular Dimensions puck) of a CryoEM PUCK in its popup: one CryoEM grid box in each,
 // shown with the box's number, protein, user and lab (CryoEM keeps those). Below
 // them the history of what was in which position. The choice is sent when the
 // popup is saved.
 import React, { useEffect, useState } from 'react';
-import PuckDiagram from './PuckDiagram';
+import PuckDrawing from './PuckDrawing';
+import { wellsOf } from './registers';
 
-const POSITIONS = 12;
 const message = (error, fallback) =>
   (error && error.response && error.response.data && error.response.data.error) || fallback;
 
@@ -70,7 +70,7 @@ function History({ coreApi, rows }) {
 
 // puckId: null while the puck is being added. value: the grid box id in each
 // position (12 entries, null for empty), or null until it is known.
-function PuckPositions({ coreApi, puckId, value, onLoaded, onChange, disabled, canWrite }) {
+function PuckPositions({ coreApi, puckId, kind, name, value, onLoaded, onChange, disabled, canWrite }) {
   const { api, usePageState } = coreApi;
   const { HelpTip } = coreApi.ui;
   // null while loading, then { positions, history }, or { error }.
@@ -82,7 +82,7 @@ function PuckPositions({ coreApi, puckId, value, onLoaded, onChange, disabled, c
   useEffect(() => {
     let alive = true;
     if (puckId === null) {
-      setData({ positions: Array.from({ length: POSITIONS }, (unused, index) => ({ position: index + 1, gridBoxId: null })), history: [] });
+      setData({ positions: Array.from({ length: 12 }, (unused, index) => ({ position: index + 1, gridBoxId: null })), history: [] });
       return undefined;
     }
     setData(null);
@@ -119,7 +119,9 @@ function PuckPositions({ coreApi, puckId, value, onLoaded, onChange, disabled, c
   }
   const offered = Array.isArray(boxes) ? boxes : [];
   for (const box of offered) known.set(box.id, box);
-  const chosen = value || data.positions.map(entry => entry.gridBoxId);
+  // One entry for each well of the kind chosen in the popup.
+  const wells = wellsOf(kind);
+  const chosen = Array.from({ length: wells }, (unused, index) => (value || data.positions.map(entry => entry.gridBoxId))[index] || null);
   const labelOf = box => `${box.number || `Grid box ${box.id}`}${box.protein ? ` · ${box.protein}` : ''}`;
   const list = [...offered].sort((a, b) => String(a.number || '').localeCompare(String(b.number || ''), undefined, { numeric: true, sensitivity: 'base' }));
 
@@ -165,11 +167,16 @@ function PuckPositions({ coreApi, puckId, value, onLoaded, onChange, disabled, c
       </div>
       </div>
       <div style={{ flex: '0 0 auto' }}>
-        <PuckDiagram
+        <PuckDrawing
+          coreApi={coreApi}
+          kind={kind}
+          name={name}
           size={240}
-          labels={chosen.map(boxId => {
-            const box = boxId ? known.get(boxId) : null;
-            return boxId ? (box && box.number) || `Grid box ${boxId}` : null;
+          stateKey={`lab.cryoem-pucks.box.${puckId === null ? 'new' : puckId}`}
+          wells={chosen.map(boxId => {
+            if (!boxId) return null;
+            const box = known.get(boxId);
+            return { id: boxId, label: (box && box.number) || `Grid box ${boxId}`, colour: (box && box.colour) || null };
           })}
         />
       </div>
