@@ -52,6 +52,9 @@ function cardText(register, dates, item) {
 // Only a web address becomes a link.
 const isWebAddress = (text) => /^https?:\/\//i.test(text);
 
+// The drawing of an X-ray PUCK: a Unipuck, all 16 positions empty.
+const EMPTY_UNIPUCK = Array.from({ length: 16 }, () => null);
+
 function AssetRegister({ coreApi, kind, canWrite = true }) {
   const register = REGISTERS[kind];
   const { api, usePageState, useSortedRows, dates } = coreApi;
@@ -458,6 +461,11 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
               </div>
             ))}
           </div>
+          {register.drawing && (
+            <div style={{ marginTop: '12px' }}>
+              <PuckDrawing coreApi={coreApi} kind={register.drawing} wells={EMPTY_UNIPUCK} size={220} stateKey={`lab.${kind}.box.${viewing.id}`} />
+            </div>
+          )}
           <div style={{ marginTop: '12px' }}>
             <button type="button" className="mff-btn" onClick={() => setViewed(0)}>Close</button>
           </div>
@@ -545,6 +553,11 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
               onLoaded={positions => setDraft(open => (open && !open.positions ? { ...open, positions, startPositions: positions } : open))}
               onChange={(index, boxId) => setDraft(open => (open && open.positions ? { ...open, positions: Array.from({ length: Math.max(open.positions.length, index + 1) }, (unused, at) => (at === index ? boxId : open.positions[at] || null)) } : open))}
             />
+          )}
+          {register.drawing && (
+            <div style={{ marginTop: '12px' }}>
+              <PuckDrawing coreApi={coreApi} kind={register.drawing} wells={EMPTY_UNIPUCK} size={240} stateKey={`lab.${kind}.box.${draft.id === null ? 'new' : draft.id}`} />
+            </div>
           )}
           {files.length > 0 && (
             <FileFields

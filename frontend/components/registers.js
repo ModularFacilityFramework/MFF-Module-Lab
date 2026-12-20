@@ -64,7 +64,8 @@ export const REGISTERS = {
       ...makers, purchased, status, notes
     ]
   },
-  'xray-pucks': { page: 'tools', addLabel: 'Add X-ray PUCK', noun: 'X-ray PUCK', empty: 'No X-ray PUCKs yet.', fields: pucks('Capacity') },
+  // An X-ray PUCK is a Unipuck (16 positions); it is drawn empty, as MFF keeps no contents for it.
+  'xray-pucks': { page: 'tools', addLabel: 'Add X-ray PUCK', noun: 'X-ray PUCK', empty: 'No X-ray PUCKs yet.', drawing: 'unipuck', fields: pucks('Capacity') },
   // The paper puck form: number, name, storage and shelf, 12 positions (one CryoEM
   // grid box each, kept with their history) and notes.
   'cryoem-pucks': {
