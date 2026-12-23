@@ -4,7 +4,7 @@
 // this through coreApi.callModule; Lab keeps it (pucks, shelves and positions have one source).
 // A puck's slot is lab_cryoem_pucks.shelf_slot on its shelf (shelf_asset_id).
 const { withConnection, withTransaction, insert, fail } = require('./db');
-const { wellsOf } = require('./cryoemPucks');
+const { wellsOf, savePositions } = require('./cryoemPucks');
 
 const isoOf = (value) => (value ? new Date(value).toISOString() : null);
 
@@ -160,4 +160,31 @@ async function editShelf(pool, shelfId, body) {
   return shelves.find((shelf) => shelf.id === shelfId);
 }
 
-module.exports = { readStorage, setSlot, setLocation, addShelf, editShelf };
+// One puck as readStorage gives it, or a 404.
+async function readPuck(pool, puckId) {
+  const { rows, placed } = await withConnection(pool, async (conn) => ({
+    rows: Array.from(await conn.query(`${PUCKS} AND a.id = ?`, [puckId])),
+    placed: Array.from(await conn.query('SELECT position, grid_box_id, grid_box_label FROM lab_cryoem_puck_positions WHERE puck_asset_id = ? AND removed_at IS NULL', [puckId]))
+  }));
+  if (rows.length === 0) throw fail(404, 'That CryoEM PUCK no longer exists.');
+  return describe(rows[0], placed);
+}
+
+// Puts a grid box in one well of a puck, or empties the well (boxId null), with the same
+// checks and history as the puck's Edit window. `version` is what the caller last read; a
+// puck changed since is refused (409), and the puck's version moves on after a change.
+async function setWell(coreApi, pool, req, puckId, position, { boxId, version }) {
+  if (!Number.isInteger(position) || position < 1) throw fail(400, 'Give the well number, counted from 1.');
+  if (!(boxId === null || (Number.isInteger(boxId) && boxId > 0))) throw fail(400, 'Choose a grid box, or none.');
+  const asked = version === undefined || version === null ? null : new Date(version).getTime();
+  if (asked !== null && Number.isNaN(asked)) throw fail(400, 'The version is not one this puck gave.');
+  const now = await readPuck(pool, puckId);
+  if (position > now.positions.length) throw fail(400, `A ${now.kind === 'moldim-cryoem' ? 'Molecular Dimensions' : 'MiTeGen Gen 2.0'} puck has ${now.positions.length} wells.`);
+  if (asked !== null && new Date(now.version).getTime() !== asked) throw fail(409, 'This puck has been changed since you read it. Read it again.', { code: 'changed' });
+  const entries = now.positions.map((well) => ({ position: well.position, gridBoxId: well.position === position ? boxId : well.boxId }));
+  await savePositions(coreApi, pool, req, puckId, entries);
+  await withConnection(pool, (conn) => conn.query('UPDATE lab_assets SET updated_at = NOW() WHERE id = ?', [puckId]));
+  return readPuck(pool, puckId);
+}
+
+module.exports = { readPuck, setWell, readStorage, setSlot, setLocation, addShelf, editShelf };
