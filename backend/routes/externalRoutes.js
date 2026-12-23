@@ -13,7 +13,7 @@
 const express = require('express');
 const { withConnection, handle, fail } = require('../lib/db');
 const { visibleIds, onlyVisible } = require('../lib/equipmentGroups');
-const { readStorage, setSlot, setLocation } = require('../lib/cryoemStorage');
+const { readStorage, setSlot, setLocation, addShelf } = require('../lib/cryoemStorage');
 
 const SELECT = `SELECT a.id, a.name, e.serial_number, a.status, e.room_id AS roomId
   FROM lab_assets a JOIN lab_equipment e ON e.asset_id = a.id
@@ -63,6 +63,7 @@ function buildRouter(coreApi) {
   //   GET /external/cryoem-storage -> { shelves: [{ id, name, slots: [{ slot, puck: { id, number, barcode, kind,
   //     location, version, positions: [{ position, boxId, boxNumber }] } | null }] }], loose: [puck] }
   //   PUT /external/cryoem-storage/slots { shelfId, slot, puckId | null } puts a puck in a slot, or empties it
+  //   POST /external/cryoem-storage/shelves { name, capacity } adds a PUCK shelf with that many slots -> the shelf, as in the GET
   //   PUT /external/cryoem-pucks/:id/location { location, version } sets the note (null or "" clears it);
   //     a version that is not the puck's now is refused with 409
   const writer = [coreApi.authenticateToken, coreApi.requirePage('tools', { level: 'write' })];
@@ -73,6 +74,10 @@ function buildRouter(coreApi) {
   router.put('/external/cryoem-storage/slots', writer, handle(async (req, res) => {
     await setSlot(pool, req.body || {});
     res.json(await readStorage(pool));
+  }));
+
+  router.post('/external/cryoem-storage/shelves', writer, handle(async (req, res) => {
+    res.status(201).json(await addShelf(pool, req.body || {}));
   }));
 
   router.put('/external/cryoem-pucks/:id/location', writer, handle(async (req, res) => {

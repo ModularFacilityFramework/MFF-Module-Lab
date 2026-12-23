@@ -3,7 +3,7 @@
 // example "at Leeds facility over the break"). CryoEM's Storage tab reads and writes
 // this through coreApi.callModule; Lab keeps it (pucks, shelves and positions have one source).
 // A puck's slot is lab_cryoem_pucks.shelf_slot on its shelf (shelf_asset_id).
-const { withConnection, withTransaction, fail } = require('./db');
+const { withConnection, withTransaction, insert, fail } = require('./db');
 const { wellsOf } = require('./cryoemPucks');
 
 const isoOf = (value) => (value ? new Date(value).toISOString() : null);
@@ -117,4 +117,18 @@ async function setLocation(pool, puckId, { location, version }) {
   });
 }
 
-module.exports = { readStorage, setSlot, setLocation };
+// Adds a PUCK shelf with this many slots (its capacity). Answers as the shelf is in readStorage.
+async function addShelf(pool, { name, capacity }) {
+  const title = typeof name === 'string' ? name.trim() : '';
+  if (title === '' || title.length > 255) throw fail(400, 'Give the shelf a name of up to 255 characters.');
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 200) throw fail(400, 'Give the number of slots, from 1 to 200.');
+  const id = await withTransaction(pool, async (conn) => {
+    const assetId = await insert(conn, 'lab_assets', { asset_type: 'puck_shelf', name: title });
+    await insert(conn, 'lab_puck_shelves', { asset_id: assetId, capacity });
+    return assetId;
+  });
+  const { shelves } = await readStorage(pool);
+  return shelves.find((shelf) => shelf.id === id);
+}
+
+module.exports = { readStorage, setSlot, setLocation, addShelf };
