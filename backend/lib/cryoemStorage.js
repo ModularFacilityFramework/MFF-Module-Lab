@@ -1,0 +1,121 @@
+// Where the CryoEM PUCKs are stored: the PUCK shelves with their slots (slot 1 is the
+// bottom), the puck in each slot, and a free-text note of where a puck is now (for
+// example "at Leeds facility over the break"). CryoEM's Storage tab reads and writes
+// this through coreApi.callModule; Lab keeps it (pucks, shelves and positions have one source).
+// A puck's slot is lab_cryoem_pucks.shelf_slot on its shelf (shelf_asset_id).
+const { withConnection, withTransaction, fail } = require('./db');
+const { wellsOf } = require('./cryoemPucks');
+
+const isoOf = (value) => (value ? new Date(value).toISOString() : null);
+
+// Everything CryoEM needs of a puck: id (its lab_assets id), name, asset (the puck number
+// on the paper form), kind, location note, version (for the conflict check) and its wells.
+function describe(row, positionsOfPuck) {
+  const wells = wellsOf(row.kind);
+  const held = new Map((positionsOfPuck || []).map((entry) => [entry.position, entry]));
+  return {
+    id: row.id,
+    name: row.name,
+    asset: row.puck_number || null,
+    barcode: row.barcode || null,
+    kind: row.kind,
+    location: row.location || null,
+    version: isoOf(row.updated_at),
+    positions: Array.from({ length: wells }, (unused, index) => {
+      const entry = held.get(index + 1);
+      return { position: index + 1, boxId: entry ? entry.grid_box_id : null, boxNumber: entry ? entry.grid_box_label || null : null };
+    })
+  };
+}
+
+const PUCKS = `SELECT a.id, a.name, a.barcode, a.updated_at, c.kind, c.puck_number, c.location, c.shelf_asset_id, c.shelf_slot
+  FROM lab_assets a JOIN lab_cryoem_pucks c ON c.asset_id = a.id WHERE a.asset_type = 'cryoem_puck'`;
+
+// { shelves: [{ id, name, slots: [{ slot, puck | null }] }], loose: [puck] }
+// loose: the CryoEM PUCKs that are in no slot, to choose from when filling one.
+// A shelf has as many slots as its capacity (or more, if a puck is in a higher slot).
+async function readStorage(pool) {
+  const { shelves, pucks, placed } = await withConnection(pool, async (conn) => ({
+    shelves: Array.from(await conn.query(
+      `SELECT a.id, a.name, s.capacity FROM lab_assets a JOIN lab_puck_shelves s ON s.asset_id = a.id
+        WHERE a.asset_type = 'puck_shelf' ORDER BY a.name, a.id`
+    )),
+    pucks: Array.from(await conn.query(`${PUCKS} ORDER BY a.name, a.id`)),
+    placed: Array.from(await conn.query('SELECT puck_asset_id, position, grid_box_id, grid_box_label FROM lab_cryoem_puck_positions WHERE removed_at IS NULL'))
+  }));
+  const byPuck = new Map();
+  for (const row of placed) {
+    if (!byPuck.has(row.puck_asset_id)) byPuck.set(row.puck_asset_id, []);
+    byPuck.get(row.puck_asset_id).push(row);
+  }
+  const shelfIds = new Set(shelves.map((shelf) => shelf.id));
+  const inSlot = (puck) => shelfIds.has(puck.shelf_asset_id) && Number.isInteger(puck.shelf_slot) && puck.shelf_slot >= 1;
+  return {
+    shelves: shelves.map((shelf) => {
+      const here = pucks.filter((puck) => puck.shelf_asset_id === shelf.id && inSlot(puck));
+      const count = Math.max(Number(shelf.capacity) || 0, ...here.map((puck) => puck.shelf_slot));
+      return {
+        id: shelf.id,
+        name: shelf.name,
+        slots: Array.from({ length: count }, (unused, index) => {
+          const puck = here.find((entry) => entry.shelf_slot === index + 1);
+          return { slot: index + 1, puck: puck ? describe(puck, byPuck.get(puck.id)) : null };
+        })
+      };
+    }),
+    loose: pucks.filter((puck) => !inSlot(puck)).map((puck) => describe(puck, byPuck.get(puck.id)))
+  };
+}
+
+const isId = (value) => Number.isInteger(value) && value > 0;
+
+// Puts a puck in a slot of a shelf (puckId), or empties the slot (null). A slot that
+// holds another puck is refused: empty it first. A puck moves if it was somewhere else.
+async function setSlot(pool, { shelfId, slot, puckId }) {
+  if (!isId(shelfId) || !isId(slot) || slot > 200 || !(puckId === null || isId(puckId))) {
+    throw fail(400, 'Give the shelf, the slot (1 is the bottom) and the puck, or null to empty the slot.');
+  }
+  await withTransaction(pool, async (conn) => {
+    const shelf = await conn.query(
+      "SELECT a.id, s.capacity FROM lab_assets a JOIN lab_puck_shelves s ON s.asset_id = a.id WHERE a.id = ? AND a.asset_type = 'puck_shelf' FOR UPDATE",
+      [shelfId]
+    );
+    if (shelf.length === 0) throw fail(404, 'That shelf no longer exists.');
+    const holder = await conn.query('SELECT asset_id FROM lab_cryoem_pucks WHERE shelf_asset_id = ? AND shelf_slot = ? FOR UPDATE', [shelfId, slot]);
+    if (puckId === null) {
+      if (holder.length > 0) await conn.query('UPDATE lab_cryoem_pucks SET shelf_asset_id = NULL, shelf_slot = NULL WHERE asset_id = ?', [holder[0].asset_id]);
+      return;
+    }
+    const slots = Number(shelf[0].capacity) || 0;
+    if (slot > slots) throw fail(400, `${slots === 0 ? 'This shelf has no slots yet. Set its capacity first.' : `This shelf has ${slots} slots.`}`);
+    const puck = await conn.query('SELECT asset_id FROM lab_cryoem_pucks WHERE asset_id = ? FOR UPDATE', [puckId]);
+    if (puck.length === 0) throw fail(404, 'That CryoEM PUCK no longer exists.');
+    if (holder.length > 0 && holder[0].asset_id !== puckId) throw fail(409, 'Another puck is in that slot. Take it out first.');
+    await conn.query('UPDATE lab_cryoem_pucks SET shelf_asset_id = ?, shelf_slot = ? WHERE asset_id = ?', [shelfId, slot, puckId]);
+  });
+}
+
+// Sets (or, with empty text, clears) the location note of a puck. `version` is what the
+// caller last read; if the puck was changed since, nothing is saved (409).
+async function setLocation(pool, puckId, { location, version }) {
+  if (location !== null && typeof location !== 'string') throw fail(400, 'The location must be text, or null.');
+  const text = location === null ? '' : location.trim();
+  if (text.length > 255) throw fail(400, 'The location is longer than 255 characters.');
+  const asked = version === undefined || version === null ? null : new Date(version).getTime();
+  if (asked !== null && Number.isNaN(asked)) throw fail(400, 'The version is not one this puck gave.');
+  return withTransaction(pool, async (conn) => {
+    const rows = await conn.query(
+      "SELECT a.updated_at FROM lab_assets a JOIN lab_cryoem_pucks c ON c.asset_id = a.id WHERE a.id = ? AND a.asset_type = 'cryoem_puck' FOR UPDATE",
+      [puckId]
+    );
+    if (rows.length === 0) throw fail(404, 'That CryoEM PUCK no longer exists.');
+    if (asked !== null && new Date(rows[0].updated_at).getTime() !== asked) throw fail(409, 'This puck has been changed since you read it. Read it again.');
+    await conn.query('UPDATE lab_cryoem_pucks SET location = ? WHERE asset_id = ?', [text === '' ? null : text, puckId]);
+    // Moves the puck's version on, so a caller holding the old one is refused.
+    await conn.query('UPDATE lab_assets SET updated_at = NOW() WHERE id = ?', [puckId]);
+    const after = await conn.query('SELECT updated_at FROM lab_assets WHERE id = ?', [puckId]);
+    return { id: puckId, location: text === '' ? null : text, version: isoOf(after[0].updated_at) };
+  });
+}
+
+module.exports = { readStorage, setSlot, setLocation };

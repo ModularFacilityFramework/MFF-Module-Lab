@@ -172,7 +172,9 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       await checkRoom(child);
       await checkShelf(child);
       await withTransaction(pool, async (conn) => {
-        await findChild(conn, id);
+        const was = await findChild(conn, id);
+        // A puck moved to another shelf in the form leaves its slot.
+        if (kind === 'cryoem-pucks' && child.shelf_asset_id !== undefined && (child.shelf_asset_id || null) !== (was.shelf_asset_id || null)) child.shelf_slot = null;
         await checkWells(conn, id, child);
         await update(conn, 'lab_assets', asset, 'id', id);
         await update(conn, def.table, child, 'asset_id', id);

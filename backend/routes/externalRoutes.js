@@ -13,6 +13,7 @@
 const express = require('express');
 const { withConnection, handle, fail } = require('../lib/db');
 const { visibleIds, onlyVisible } = require('../lib/equipmentGroups');
+const { readStorage, setSlot, setLocation } = require('../lib/cryoemStorage');
 
 const SELECT = `SELECT a.id, a.name, e.serial_number, a.status, e.room_id AS roomId
   FROM lab_assets a JOIN lab_equipment e ON e.asset_id = a.id
@@ -55,6 +56,29 @@ function buildRouter(coreApi) {
       ids || []
     ));
     res.json(Array.from(rows));
+  }));
+
+  // CryoEM's Storage tab: the PUCK shelves with their slots (1 is the bottom), the puck in each
+  // slot with its note of where it is and its wells, and the pucks in no slot.
+  //   GET /external/cryoem-storage -> { shelves: [{ id, name, slots: [{ slot, puck: { id, name, asset, barcode, kind,
+  //     location, version, positions: [{ position, boxId, boxNumber }] } | null }] }], loose: [puck] }
+  //   PUT /external/cryoem-storage/slots { shelfId, slot, puckId | null } puts a puck in a slot, or empties it
+  //   PUT /external/cryoem-pucks/:id/location { location, version } sets the note (null or "" clears it);
+  //     a version that is not the puck's now is refused with 409
+  const writer = [coreApi.authenticateToken, coreApi.requirePage('tools', { level: 'write' })];
+  router.get('/external/cryoem-storage', tools, handle(async (req, res) => {
+    res.json(await readStorage(pool));
+  }));
+
+  router.put('/external/cryoem-storage/slots', writer, handle(async (req, res) => {
+    await setSlot(pool, req.body || {});
+    res.json(await readStorage(pool));
+  }));
+
+  router.put('/external/cryoem-pucks/:id/location', writer, handle(async (req, res) => {
+    if (!/^[1-9]\d{0,9}$/.test(req.params.id)) throw fail(400, 'That is not a puck id.');
+    const body = req.body || {};
+    res.json(await setLocation(pool, Number(req.params.id), { location: body.location === undefined ? null : body.location, version: body.version }));
   }));
 
   return router;

@@ -70,6 +70,10 @@ CREATE TABLE IF NOT EXISTS lab_cryoem_pucks (
   puck_number VARCHAR(50) DEFAULT NULL,
   storage VARCHAR(255) DEFAULT NULL,
   shelf_asset_id INT(11) DEFAULT NULL,
+  -- The slot on that shelf, 1 at the bottom (CryoEM's Storage tab).
+  shelf_slot INT(11) DEFAULT NULL,
+  -- Free text: where the puck is now, e.g. "at Leeds facility over the break".
+  location VARCHAR(255) DEFAULT NULL,
   PRIMARY KEY (id),
   KEY idx_asset_id (asset_id),
   CONSTRAINT lab_cryoem_pucks_asset_fk FOREIGN KEY (asset_id) REFERENCES lab_assets (id) ON DELETE CASCADE
