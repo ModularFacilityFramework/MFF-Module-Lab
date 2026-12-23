@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS lab_xray_pucks (
   id INT(11) NOT NULL AUTO_INCREMENT,
   asset_id INT(11) NOT NULL,
   capacity INT(11) DEFAULT NULL,
+  -- A puck has no name of its own: lab_assets.name is filled from this number.
+  puck_number VARCHAR(50) DEFAULT NULL,
   PRIMARY KEY (id),
   KEY idx_asset_id (asset_id),
   CONSTRAINT lab_xray_pucks_asset_fk FOREIGN KEY (asset_id) REFERENCES lab_assets (id) ON DELETE CASCADE

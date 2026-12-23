@@ -26,6 +26,9 @@ const ASSET_SPEC = {
   notes: { type: 'text', max: 16000, label: 'Notes' }
 };
 
+// A puck has no name of its own: its name is its puck number, filled in by the server.
+const PUCK_ASSET_SPEC = { ...ASSET_SPEC, name: { ...ASSET_SPEC.name, required: false } };
+
 const CAPACITY = { capacity: { type: 'int', label: 'Capacity' } };
 
 // extraColumns are read with the list but set by other routes.
@@ -38,17 +41,23 @@ const KINDS = {
     child: { serial_number: { type: 'text', max: 255, label: 'Serial number' }, room_id: { type: 'int', label: 'Room' } },
     extraColumns: ['manual_file_path', 'sop_file_path', 'picture_file_path']
   },
-  'xray-pucks': { assetType: 'xray_puck', table: 'lab_xray_pucks', page: 'tools', asset: ASSET_SPEC, child: CAPACITY },
+  'xray-pucks': {
+    assetType: 'xray_puck',
+    table: 'lab_xray_pucks',
+    page: 'tools',
+    asset: PUCK_ASSET_SPEC,
+    child: { ...CAPACITY, puck_number: { type: 'text', max: 50, required: true, label: 'Puck number' } }
+  },
   'cryoem-pucks': {
     assetType: 'cryoem_puck',
     table: 'lab_cryoem_pucks',
     page: 'tools',
-    asset: ASSET_SPEC,
+    asset: PUCK_ASSET_SPEC,
     // The capacity follows from the kind (12 or 11 wells); it is set here, never typed.
     extraColumns: ['capacity'],
     child: {
       kind: { type: 'choice', choices: Object.keys(PUCK_KINDS), label: 'Kind' },
-      puck_number: { type: 'text', max: 50, label: 'Puck number' },
+      puck_number: { type: 'text', max: 50, required: true, label: 'Puck number' },
       storage: { type: 'text', max: 255, label: 'Storage' },
       shelf_asset_id: { type: 'int', label: 'Shelf' }
     }
@@ -85,6 +94,7 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
     // Adding, changing and deleting need write access to the page, not just read.
     const writer = [coreApi.authenticateToken, coreApi.requirePage(def.page, { level: 'write' })];
     const isEquipment = kind === 'equipment';
+    const isPuck = kind === 'xray-pucks' || kind === 'cryoem-pucks';
     const columns = [
       ...['id', ...Object.keys(def.asset), 'created_at', 'updated_at'].map((column) => `a.${column}`),
       ...[...Object.keys(def.child), ...(def.extraColumns || [])].map((column) => `c.${column}`)
@@ -111,6 +121,8 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
       }
       if (kind === 'cryoem-pucks') child.values.capacity = wellsOf(child.values.kind || (partial ? undefined : DEFAULT_KIND));
       if (kind === 'cryoem-pucks' && partial && !child.values.kind) delete child.values.capacity;
+      if (isPuck && child.values.puck_number) asset.values.name = child.values.puck_number;
+      else if (isPuck) delete asset.values.name;
       return { asset: asset.values, child: child.values };
     }
 
@@ -148,7 +160,9 @@ function buildRouter(coreApi, { onDelete = {} } = {}) {
         [def.assetType]
       ));
       const visible = isEquipment ? await visibleIds(coreApi, req) : null;
-      const shown = Array.from(rows).filter((row) => !visible || visible.has(row.id));
+      let shown = Array.from(rows).filter((row) => !visible || visible.has(row.id));
+      // A puck is shown by its number; one saved before the number was asked for shows its old name.
+      if (isPuck) shown = shown.map((row) => ({ ...row, puck_number: row.puck_number || row.name }));
       if (kind === 'cryoem-pucks') return res.json(await withPuckInfo(coreApi, pool, req, shown));
       res.json(isEquipment ? await withPeriods(coreApi, req, await withComputers(coreApi, req, await withAdmins(coreApi, await withGroups(coreApi, await withRooms(coreApi, shown))))) : shown);
     }));

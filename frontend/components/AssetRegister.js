@@ -184,7 +184,10 @@ function AssetRegister({ coreApi, kind, canWrite = true }) {
 
   function openCopy(item) {
     // A barcode belongs to one item, so a copy starts without it.
-    const values = { ...formValues(register.fields, item), name: `${item.name} (Copy)`.slice(0, 255), barcode: '' };
+    const values = { ...formValues(register.fields, item), barcode: '' };
+    // A puck is identified by its number, so a copy starts without one; anything else gets "(Copy)".
+    if ('puck_number' in values) values.puck_number = '';
+    else values.name = `${item.name} (Copy)`.slice(0, 255);
     // A group has one piece of equipment, so a copy starts in no group.
     show({ id: null, copyOf: `copy-${item.id}`, base: null, start: formValues(register.fields, null), values, groups: [], startGroups: [], booking: false, startBooking: false, computer: null, startComputer: null, admins: adminsOf(null), startAdmins: adminsOf(null), positions: null, startPositions: null });
   }

@@ -60,7 +60,7 @@ function buildRouter(coreApi) {
 
   // CryoEM's Storage tab: the PUCK shelves with their slots (1 is the bottom), the puck in each
   // slot with its note of where it is and its wells, and the pucks in no slot.
-  //   GET /external/cryoem-storage -> { shelves: [{ id, name, slots: [{ slot, puck: { id, name, asset, barcode, kind,
+  //   GET /external/cryoem-storage -> { shelves: [{ id, name, slots: [{ slot, puck: { id, number, barcode, kind,
   //     location, version, positions: [{ position, boxId, boxNumber }] } | null }] }], loose: [puck] }
   //   PUT /external/cryoem-storage/slots { shelfId, slot, puckId | null } puts a puck in a slot, or empties it
   //   PUT /external/cryoem-pucks/:id/location { location, version } sets the note (null or "" clears it);

@@ -8,15 +8,14 @@ const { wellsOf } = require('./cryoemPucks');
 
 const isoOf = (value) => (value ? new Date(value).toISOString() : null);
 
-// Everything CryoEM needs of a puck: id (its lab_assets id), name, asset (the puck number
-// on the paper form), kind, location note, version (for the conflict check) and its wells.
+// Everything CryoEM needs of a puck: id (its lab_assets id), number (the puck number as
+// entered, e.g. AG03148; a puck has no other name), kind, location note, version (for the conflict check) and its wells.
 function describe(row, positionsOfPuck) {
   const wells = wellsOf(row.kind);
   const held = new Map((positionsOfPuck || []).map((entry) => [entry.position, entry]));
   return {
     id: row.id,
-    name: row.name,
-    asset: row.puck_number || null,
+    number: row.puck_number || row.name,
     barcode: row.barcode || null,
     kind: row.kind,
     location: row.location || null,
