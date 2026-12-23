@@ -13,7 +13,7 @@
 const express = require('express');
 const { withConnection, handle, fail } = require('../lib/db');
 const { visibleIds, onlyVisible } = require('../lib/equipmentGroups');
-const { readStorage, setSlot, setLocation, addShelf, editShelf, setWell } = require('../lib/cryoemStorage');
+const { readStorage, setSlot, setLocation, addShelf, editShelf, setWell, readPuck, editPuck } = require('../lib/cryoemStorage');
 
 const SELECT = `SELECT a.id, a.name, e.serial_number, a.status, e.room_id AS roomId
   FROM lab_assets a JOIN lab_equipment e ON e.asset_id = a.id
@@ -71,6 +71,11 @@ function buildRouter(coreApi) {
   //     empties it (null) -> the puck as in the GET; same checks and history as the Edit window: a box already in
   //     another puck's well is 409 naming that puck and well; a box CryoEM no longer has is 400; a version that is
   //     not the puck's now is 409 { code: 'changed' }
+  //   GET /external/cryoem-pucks/:id -> the puck as in the storage GET, with its `notes`
+  //   PUT /external/cryoem-pucks/:id { number, barcode, kind, status, notes, version } changes a puck as its Edit window
+  //     does (only what is sent) -> the puck; statuses: available, in_use (checked out), maintenance, retired, broken;
+  //     kinds: mitegen-gen2-cryoem, moldim-cryoem; refusals: 400 empty/over-long number, a kind with fewer wells than a
+  //     filled well { code: 'wells_in_use' }, 409 { code: 'changed' } stale version, 409 { code: 'duplicate_barcode' }
   //   PUT /external/cryoem-pucks/:id/location { location, version } sets the note (null or "" clears it);
   //     a version that is not the puck's now is refused with 409
   const writer = [coreApi.authenticateToken, coreApi.requirePage('tools', { level: 'write' })];
@@ -96,6 +101,16 @@ function buildRouter(coreApi) {
     if (!/^[1-9]\d{0,9}$/.test(req.params.id) || !/^[1-9]\d{0,2}$/.test(req.params.position)) throw fail(400, 'That is not a puck and well number.');
     const body = req.body || {};
     res.json(await setWell(coreApi, pool, req, Number(req.params.id), Number(req.params.position), { boxId: body.boxId === undefined ? null : body.boxId, version: body.version }));
+  }));
+
+  router.get('/external/cryoem-pucks/:id', tools, handle(async (req, res) => {
+    if (!/^[1-9]\d{0,9}$/.test(req.params.id)) throw fail(400, 'That is not a puck id.');
+    res.json(await readPuck(pool, Number(req.params.id)));
+  }));
+
+  router.put('/external/cryoem-pucks/:id', writer, handle(async (req, res) => {
+    if (!/^[1-9]\d{0,9}$/.test(req.params.id)) throw fail(400, 'That is not a puck id.');
+    res.json(await editPuck(pool, Number(req.params.id), req.body));
   }));
 
   router.put('/external/cryoem-pucks/:id/location', writer, handle(async (req, res) => {

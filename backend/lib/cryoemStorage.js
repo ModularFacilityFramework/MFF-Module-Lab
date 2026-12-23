@@ -3,8 +3,12 @@
 // example "at Leeds facility over the break"). CryoEM's Storage tab reads and writes
 // this through coreApi.callModule; Lab keeps it (pucks, shelves and positions have one source).
 // A puck's slot is lab_cryoem_pucks.shelf_slot on its shelf (shelf_asset_id).
-const { withConnection, withTransaction, insert, fail } = require('./db');
-const { wellsOf, savePositions } = require('./cryoemPucks');
+const { withConnection, withTransaction, insert, update, fail } = require('./db');
+const { PUCK_KINDS, wellsOf, savePositions } = require('./cryoemPucks');
+const { clean } = require('./fields');
+
+// The statuses of a puck, as in its Edit window. 'in_use' means checked out.
+const STATUSES = ['available', 'in_use', 'maintenance', 'retired', 'broken'];
 
 const isoOf = (value) => (value ? new Date(value).toISOString() : null);
 
@@ -20,6 +24,7 @@ function describe(row, positionsOfPuck) {
     kind: row.kind,
     // 'in_use' is a puck that is checked out: it cannot be put in a slot.
     status: row.status,
+    notes: row.notes || null,
     location: row.location || null,
     version: isoOf(row.updated_at),
     positions: Array.from({ length: wells }, (unused, index) => {
@@ -29,7 +34,7 @@ function describe(row, positionsOfPuck) {
   };
 }
 
-const PUCKS = `SELECT a.id, a.name, a.barcode, a.status, a.updated_at, c.kind, c.puck_number, c.location, c.shelf_asset_id, c.shelf_slot
+const PUCKS = `SELECT a.id, a.name, a.barcode, a.status, a.notes, a.updated_at, c.kind, c.puck_number, c.location, c.shelf_asset_id, c.shelf_slot
   FROM lab_assets a JOIN lab_cryoem_pucks c ON c.asset_id = a.id WHERE a.asset_type = 'cryoem_puck'`;
 
 // { shelves: [{ id, name, slots: [{ slot, puck | null }] }], loose: [puck] }
@@ -187,4 +192,58 @@ async function setWell(coreApi, pool, req, puckId, position, { boxId, version })
   return readPuck(pool, puckId);
 }
 
-module.exports = { readPuck, setWell, readStorage, setSlot, setLocation, addShelf, editShelf };
+// The fields of a puck's Edit window that CryoEM's Storage tab changes: only what is sent is
+// changed. number is the puck number (a puck has no other name); barcode and notes empty clear them.
+const EDIT_SPEC = {
+  puck_number: { type: 'text', max: 50, required: true, label: 'The puck number' },
+  barcode: { type: 'text', max: 100, label: 'The barcode' },
+  kind: { type: 'choice', choices: Object.keys(PUCK_KINDS), label: 'The kind' },
+  status: { type: 'choice', choices: STATUSES, label: 'The status' },
+  notes: { type: 'text', max: 16000, label: 'The notes' }
+};
+
+// Changes a puck as its Edit window does. `version` is what the caller last read; a puck changed
+// since is refused (409 code 'changed'). A kind with fewer wells than a filled well is refused (400);
+// a barcode another item has is refused (409 code 'duplicate_barcode'). Answers with the puck.
+async function editPuck(pool, puckId, body) {
+  const given = body && typeof body === 'object' ? body : {};
+  const { version } = given;
+  const asked = version === undefined || version === null ? null : new Date(version).getTime();
+  if (asked !== null && Number.isNaN(asked)) throw fail(400, 'The version is not one this puck gave.');
+  const sent = { ...given };
+  if ('number' in sent) sent.puck_number = sent.number;
+  const cleaned = clean(EDIT_SPEC, sent, { partial: true });
+  if (cleaned.error) throw fail(400, cleaned.error);
+  const values = cleaned.values;
+  try {
+    await withTransaction(pool, async (conn) => {
+      const rows = await conn.query(
+        "SELECT a.updated_at FROM lab_assets a JOIN lab_cryoem_pucks c ON c.asset_id = a.id WHERE a.id = ? AND a.asset_type = 'cryoem_puck' FOR UPDATE",
+        [puckId]
+      );
+      if (rows.length === 0) throw fail(404, 'That CryoEM PUCK no longer exists.');
+      if (asked !== null && new Date(rows[0].updated_at).getTime() !== asked) throw fail(409, 'This puck has been changed since you read it. Read it again.', { code: 'changed' });
+      const child = {};
+      const asset = {};
+      if (values.puck_number !== undefined) { child.puck_number = values.puck_number; asset.name = values.puck_number; }
+      if (values.kind !== undefined) {
+        const wells = wellsOf(values.kind);
+        const held = await conn.query('SELECT position FROM lab_cryoem_puck_positions WHERE puck_asset_id = ? AND removed_at IS NULL AND position > ? LIMIT 1', [puckId, wells]);
+        if (held.length > 0) throw fail(400, `A ${PUCK_KINDS[values.kind].label} puck has ${wells} wells. Take the grid box out of position ${held[0].position} first, then change the kind.`, { code: 'wells_in_use' });
+        child.kind = values.kind;
+        child.capacity = wells;
+      }
+      if (values.barcode !== undefined) asset.barcode = values.barcode;
+      if (values.status !== undefined) asset.status = values.status;
+      if (values.notes !== undefined) asset.notes = values.notes;
+      await update(conn, 'lab_cryoem_pucks', child, 'asset_id', puckId);
+      await update(conn, 'lab_assets', { ...asset, updated_at: new Date() }, 'id', puckId);
+    });
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') throw fail(409, 'That barcode is already used by another item.', { code: 'duplicate_barcode' });
+    throw err;
+  }
+  return readPuck(pool, puckId);
+}
+
+module.exports = { editPuck, STATUSES, readPuck, setWell, readStorage, setSlot, setLocation, addShelf, editShelf };

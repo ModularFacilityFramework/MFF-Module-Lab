@@ -11,8 +11,8 @@ const { withPeriods } = require('../lib/unavailable');
 const { withComputers, listComputers, setComputer } = require('../lib/computers');
 const { PUCK_KINDS, DEFAULT_KIND, wellsOf, listGridBoxes, withPuckInfo, positionsOf, savePositions } = require('../lib/cryoemPucks');
 const { withConnection, withTransaction, insert, update, handle, fail, parseId } = require('../lib/db');
+const { STATUSES } = require('../lib/cryoemStorage');
 
-const STATUSES = ['available', 'in_use', 'maintenance', 'retired', 'broken'];
 
 const ASSET_SPEC = {
   name: { type: 'text', max: 255, required: true, label: 'Name' },
