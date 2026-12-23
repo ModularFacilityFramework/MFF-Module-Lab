@@ -13,7 +13,7 @@
 const express = require('express');
 const { withConnection, handle, fail } = require('../lib/db');
 const { visibleIds, onlyVisible } = require('../lib/equipmentGroups');
-const { readStorage, setSlot, setLocation, addShelf } = require('../lib/cryoemStorage');
+const { readStorage, setSlot, setLocation, addShelf, editShelf } = require('../lib/cryoemStorage');
 
 const SELECT = `SELECT a.id, a.name, e.serial_number, a.status, e.room_id AS roomId
   FROM lab_assets a JOIN lab_equipment e ON e.asset_id = a.id
@@ -64,6 +64,9 @@ function buildRouter(coreApi) {
   //     location, version, positions: [{ position, boxId, boxNumber }] } | null }] }], loose: [puck] }
   //   PUT /external/cryoem-storage/slots { shelfId, slot, puckId | null } puts a puck in a slot, or empties it
   //   POST /external/cryoem-storage/shelves { name, capacity } adds a PUCK shelf with that many slots -> the shelf, as in the GET
+  //   PUT /external/cryoem-storage/shelves/:id { name, capacity } changes a shelf -> the shelf; fewer slots than
+  //     the highest one holding a puck is 409 { code: 'slot_in_use' }
+  //   A puck's `status` is in the GET; 'in_use' (checked out) cannot go in a slot: 409 { code: 'checked_out' }
   //   PUT /external/cryoem-pucks/:id/location { location, version } sets the note (null or "" clears it);
   //     a version that is not the puck's now is refused with 409
   const writer = [coreApi.authenticateToken, coreApi.requirePage('tools', { level: 'write' })];
@@ -78,6 +81,11 @@ function buildRouter(coreApi) {
 
   router.post('/external/cryoem-storage/shelves', writer, handle(async (req, res) => {
     res.status(201).json(await addShelf(pool, req.body || {}));
+  }));
+
+  router.put('/external/cryoem-storage/shelves/:id', writer, handle(async (req, res) => {
+    if (!/^[1-9]\d{0,9}$/.test(req.params.id)) throw fail(400, 'That is not a shelf id.');
+    res.json(await editShelf(pool, Number(req.params.id), req.body || {}));
   }));
 
   router.put('/external/cryoem-pucks/:id/location', writer, handle(async (req, res) => {

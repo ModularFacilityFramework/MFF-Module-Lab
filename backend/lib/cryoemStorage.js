@@ -18,6 +18,8 @@ function describe(row, positionsOfPuck) {
     number: row.puck_number || row.name,
     barcode: row.barcode || null,
     kind: row.kind,
+    // 'in_use' is a puck that is checked out: it cannot be put in a slot.
+    status: row.status,
     location: row.location || null,
     version: isoOf(row.updated_at),
     positions: Array.from({ length: wells }, (unused, index) => {
@@ -27,7 +29,7 @@ function describe(row, positionsOfPuck) {
   };
 }
 
-const PUCKS = `SELECT a.id, a.name, a.barcode, a.updated_at, c.kind, c.puck_number, c.location, c.shelf_asset_id, c.shelf_slot
+const PUCKS = `SELECT a.id, a.name, a.barcode, a.status, a.updated_at, c.kind, c.puck_number, c.location, c.shelf_asset_id, c.shelf_slot
   FROM lab_assets a JOIN lab_cryoem_pucks c ON c.asset_id = a.id WHERE a.asset_type = 'cryoem_puck'`;
 
 // { shelves: [{ id, name, slots: [{ slot, puck | null }] }], loose: [puck] }
@@ -87,8 +89,12 @@ async function setSlot(pool, { shelfId, slot, puckId }) {
     }
     const slots = Number(shelf[0].capacity) || 0;
     if (slot > slots) throw fail(400, `${slots === 0 ? 'This shelf has no slots yet. Set its capacity first.' : `This shelf has ${slots} slots.`}`);
-    const puck = await conn.query('SELECT asset_id FROM lab_cryoem_pucks WHERE asset_id = ? FOR UPDATE', [puckId]);
+    const puck = await conn.query(
+      "SELECT a.status FROM lab_assets a JOIN lab_cryoem_pucks c ON c.asset_id = a.id WHERE a.id = ? AND a.asset_type = 'cryoem_puck' FOR UPDATE",
+      [puckId]
+    );
     if (puck.length === 0) throw fail(404, 'That CryoEM PUCK no longer exists.');
+    if (puck[0].status === 'in_use') throw fail(409, 'This puck is checked out, so it cannot be put in storage. Check it back in first.', { code: 'checked_out' });
     if (holder.length > 0 && holder[0].asset_id !== puckId) throw fail(409, 'Another puck is in that slot. Take it out first.');
     await conn.query('UPDATE lab_cryoem_pucks SET shelf_asset_id = ?, shelf_slot = ? WHERE asset_id = ?', [shelfId, slot, puckId]);
   });
@@ -117,11 +123,17 @@ async function setLocation(pool, puckId, { location, version }) {
   });
 }
 
-// Adds a PUCK shelf with this many slots (its capacity). Answers as the shelf is in readStorage.
-async function addShelf(pool, { name, capacity }) {
+// The name and capacity of a shelf, checked.
+function shelfFields({ name, capacity }) {
   const title = typeof name === 'string' ? name.trim() : '';
   if (title === '' || title.length > 255) throw fail(400, 'Give the shelf a name of up to 255 characters.');
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 200) throw fail(400, 'Give the number of slots, from 1 to 200.');
+  return { title, capacity };
+}
+
+// Adds a PUCK shelf with this many slots (its capacity). Answers as the shelf is in readStorage.
+async function addShelf(pool, body) {
+  const { title, capacity } = shelfFields(body);
   const id = await withTransaction(pool, async (conn) => {
     const assetId = await insert(conn, 'lab_assets', { asset_type: 'puck_shelf', name: title });
     await insert(conn, 'lab_puck_shelves', { asset_id: assetId, capacity });
@@ -131,4 +143,21 @@ async function addShelf(pool, { name, capacity }) {
   return shelves.find((shelf) => shelf.id === Number(id));
 }
 
-module.exports = { readStorage, setSlot, setLocation, addShelf };
+// Changes a shelf's name and number of slots. Fewer slots than the highest one that
+// holds a puck is refused (409).
+async function editShelf(pool, shelfId, body) {
+  const { title, capacity } = shelfFields(body);
+  await withTransaction(pool, async (conn) => {
+    const shelf = await conn.query("SELECT id FROM lab_assets WHERE id = ? AND asset_type = 'puck_shelf' FOR UPDATE", [shelfId]);
+    if (shelf.length === 0) throw fail(404, 'That shelf no longer exists.');
+    const top = await conn.query('SELECT MAX(shelf_slot) AS slot FROM lab_cryoem_pucks WHERE shelf_asset_id = ?', [shelfId]);
+    const highest = top.length > 0 && top[0].slot !== null ? Number(top[0].slot) : 0;
+    if (capacity < highest) throw fail(409, `Slot ${highest} holds a puck, so the shelf needs at least ${highest} slots. Take that puck out first.`, { code: 'slot_in_use', highest });
+    await conn.query('UPDATE lab_assets SET name = ? WHERE id = ?', [title, shelfId]);
+    await conn.query('UPDATE lab_puck_shelves SET capacity = ? WHERE asset_id = ?', [capacity, shelfId]);
+  });
+  const { shelves } = await readStorage(pool);
+  return shelves.find((shelf) => shelf.id === shelfId);
+}
+
+module.exports = { readStorage, setSlot, setLocation, addShelf, editShelf };
