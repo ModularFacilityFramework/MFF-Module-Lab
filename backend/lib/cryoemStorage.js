@@ -128,7 +128,7 @@ async function addShelf(pool, { name, capacity }) {
     return assetId;
   });
   const { shelves } = await readStorage(pool);
-  return shelves.find((shelf) => shelf.id === id);
+  return shelves.find((shelf) => shelf.id === Number(id));
 }
 
 module.exports = { readStorage, setSlot, setLocation, addShelf };
